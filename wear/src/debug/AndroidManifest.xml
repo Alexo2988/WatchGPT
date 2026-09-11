@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Debug-only: base cleartext remains false; XML permits only 127.0.0.1. -->
+    <application android:networkSecurityConfig="@xml/debug_localhost_network_security_config">
+        <activity android:name=".GeckoFixtureActivity" android:exported="false" />
+    </application>
+</manifest>

@@ -1,0 +1,13 @@
+{
+  "manifest_version": 2,
+  "name": "WatchGPT Voice",
+  "version": "1.0.7",
+  "browser_specific_settings": {
+    "gecko": { "id": "ella-watch-voice@local", "strict_min_version": "155.0" }
+  },
+  "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons"],
+  "content_scripts": [
+    {"matches": ["https://chatgpt.com/*"], "js": ["rtc-observer-core.js", "rtc-page.js"], "run_at": "document_start", "all_frames": false, "world": "MAIN"},
+    {"matches": ["https://chatgpt.com/*"], "js": ["session.js", "observer.js", "voice.js"], "run_at": "document_start", "all_frames": false, "world": "ISOLATED"}
+  ]
+}

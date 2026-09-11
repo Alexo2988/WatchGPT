@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "appId": "dev.m0nkeypantz.ellawearlive",
+  "versionCode": 13,
+  "versionName": "0.0.13",
+  "minSdk": 30,
+  "assets": [
+    {
+      "abi": "armeabi-v7a",
+      "url": "https://github.com/m0nkeypantz/WatchGPT/releases/download/v0.0.13/WatchGPT-0.0.13-armeabi-v7a.apk",
+      "sizeBytes": 166419435,
+      "sha256": "d1ed32731b5958dbfac2791501fff34ac8b16ed57d2c9d231a1fa5299a29e96d"
+    },
+    {
+      "abi": "arm64-v8a",
+      "url": "https://github.com/m0nkeypantz/WatchGPT/releases/download/v0.0.13/WatchGPT-0.0.13-arm64-v8a.apk",
+      "sizeBytes": 205108409,
+      "sha256": "df8d6f697e92d49f65c16be1d95e42c42593eb24968598b137a325b576d5221a"
+    },
+    {
+      "abi": "x86_64",
+      "url": "https://github.com/m0nkeypantz/WatchGPT/releases/download/v0.0.13/WatchGPT-0.0.13-x86_64.apk",
+      "sizeBytes": 224653170,
+      "sha256": "3dcbca9eeda524610de551d272a8ee454c93348d6a8e35f07245ffd9dc38c1e5"
+    }
+  ]
+}

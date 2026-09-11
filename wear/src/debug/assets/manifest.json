@@ -1,0 +1,11 @@
+{
+  "manifest_version": 2,
+  "name": "Ella Gecko Local Validation",
+  "version": "1.1.2",
+  "browser_specific_settings": { "gecko": { "id": "ella-watch-fixture@local", "strict_min_version": "155.0" } },
+  "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons"],
+  "content_scripts": [
+    { "matches": ["http://127.0.0.1/*"], "js": ["watchvoice/rtc-observer-core.js", "watchvoice/rtc-page.js", "watchfixture/fixture-page.js"], "run_at": "document_start", "all_frames": false, "world": "MAIN" },
+    { "matches": ["http://127.0.0.1/*"], "js": ["watchfixture/fixture.js"], "run_at": "document_start", "all_frames": false, "world": "ISOLATED" }
+  ]
+}

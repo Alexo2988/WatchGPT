@@ -1,0 +1,9 @@
+plugins {
+    id 'com.android.application' version '9.1.1' apply false
+}
+
+// Optional local output directory for source checkouts synced by OneDrive.
+def externalBuildRoot = providers.gradleProperty('ellaBuildRoot').orNull
+if (externalBuildRoot != null) {
+    allprojects { layout.buildDirectory = file("${externalBuildRoot}/${project.name}") }
+}

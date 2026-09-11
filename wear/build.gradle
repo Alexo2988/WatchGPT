@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'dev.m0nkeypantz.ellawearlive.wear'
+    compileSdk { version = release(37) { minorApiLevel = 0 } }
+    defaultConfig {
+        applicationId 'dev.m0nkeypantz.ellawearlive'
+        minSdk 30
+        targetSdk 35
+        versionCode providers.gradleProperty('ellaVersionCode').getOrElse('13').toInteger()
+        versionName providers.gradleProperty('ellaVersionName').getOrElse('0.0.13')
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        ndk { abiFilters.addAll(providers.gradleProperty('ellaAbi').getOrElse('arm64-v8a,armeabi-v7a,x86_64').split(',') as List) }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildFeatures { buildConfig true }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }
+}
+dependencies {
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.wear:wear:1.4.0'
+    implementation 'androidx.wear:wear-ongoing:1.1.0'
+    implementation 'org.mozilla.geckoview:geckoview:155.0.20260903215306'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:rules:1.6.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}

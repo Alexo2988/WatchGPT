@@ -1,0 +1,21 @@
+# Local configuration and credentials
+local.properties
+local.watch-update-key
+.env
+.env.*
+*.jks
+*.keystore
+*.pem
+*.p12
+*.pfx
+# Generated output and private diagnostics
+.gradle/
+**/build/
+.idea/
+captures/
+artifacts/
+*.apk
+*.aab
+*.log
+__pycache__/
+.DS_Store
