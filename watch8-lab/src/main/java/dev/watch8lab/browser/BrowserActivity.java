@@ -3,6 +3,10 @@ package dev.watch8lab.browser;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.text.InputType;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -30,6 +34,8 @@ public final class BrowserActivity extends Activity {
     private LinearLayout orbScreen;
     private VoiceOrb orb;
     private TextView status,hint;
+    private Button callButton,endButton;
+    private boolean widgetCallPending;
     private boolean desktop=true,compact=false,foreground,resumed,opening,canGoBack;
     private boolean micArmed,requested,pendingStart,voiceReady,voiceOpen,pageContent,loaded;
     private boolean firstLaunch,autoCall,ending,sawOpen,permissionGrantedPending;
@@ -47,6 +53,8 @@ public final class BrowserActivity extends Activity {
         desktop=getPreferences(MODE_PRIVATE).getBoolean("desktop",true);
         compact=getPreferences(MODE_PRIVATE).getBoolean("compact",false);
         firstLaunch=state==null;
+        widgetCallPending=DotWidgetProvider.ACTION_CALL.equals(getIntent().getAction());
+        if(widgetCallPending)setIntent(new Intent(this,BrowserActivity.class));
         destination=dotDestination();
         FrameLayout root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);
         LinearLayout browser=new LinearLayout(this);
@@ -73,9 +81,24 @@ public final class BrowserActivity extends Activity {
         orb=new VoiceOrb(this);orbScreen.addView(orb,new LinearLayout.LayoutParams(-1,0,1));
         hint=label("",17);hint.setMinHeight(dp(50));hint.setPadding(dp(8),0,dp(8),dp(8));
         orbScreen.addView(hint,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout callControls=new LinearLayout(this);
+        callControls.setGravity(Gravity.CENTER);
+        callButton=button("Anrufen");endButton=button("Auflegen");
+        callButton.setBackgroundTintList(ColorStateList.valueOf(0xff24684c));
+        endButton.setBackgroundTintList(ColorStateList.valueOf(0xffa6343e));
+        callButton.setTextColor(Color.WHITE);endButton.setTextColor(Color.WHITE);
+        LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,dp(54),1);
+        left.setMarginEnd(dp(6));
+        LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,dp(54),1);
+        right.setMarginStart(dp(6));
+        callControls.addView(callButton,left);callControls.addView(endButton,right);
+        orbScreen.addView(callControls,new LinearLayout.LayoutParams(-1,dp(60)));
         setContentView(root);
         settings.setOnClickListener(this::menu);webMenu.setOnClickListener(this::menu);
-        returnOrb.setOnClickListener(v->returnToOrb());orb.setOnClickListener(v->orbTap());
+        returnOrb.setOnClickListener(v->returnToOrb());
+        orb.setClickable(false);orb.setFocusable(false);
+        orb.setContentDescription("Animierte Dot-Kugel, zeigt den Anrufstatus");
+        callButton.setOnClickListener(v->startCallFromUi());endButton.setOnClickListener(v->{if(active()&&!ending)endVoice();});
         render("IDLE",idleHint());report("Bereit");
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -85,11 +108,18 @@ public final class BrowserActivity extends Activity {
         status.setText((desktop?(compact?"Desktop kompakt":"Desktop breit"):"Mobil")+(micArmed?" · Mic an":" · Mic aus")+"\n"+event);
         if(!event.equals(lastReport)){Log.i(TAG,event);lastReport=event;}
     }
-    private void render(String value,String text){phase=value;hint.setText(text);orb.state(value,true);}
+    private void render(String value,String text){phase=value;hint.setText(text);orb.state(value,true);updateCallButtons();}
+    private void updateCallButtons(){
+        if(callButton==null||endButton==null)return;
+        boolean busy=active()||permissionPurpose!=0;
+        callButton.setEnabled(!busy);callButton.setAlpha(busy?.42f:1f);
+        boolean mayEnd=active()&&!ending;
+        endButton.setEnabled(mayEnd);endButton.setAlpha(mayEnd?1f:.42f);
+    }
     private void showBrowser(){orbScreen.setVisibility(View.GONE);}
     private void showOrb(){orbScreen.setVisibility(View.VISIBLE);orbScreen.bringToFront();}
     private String dotDestination(){return dotLink.isEmpty()?DOTS:dotLink;}
-    private String idleHint(){return dotLink.isEmpty()?"⋮ → Dot-Link einrichten":"Antippen zum Anrufen";}
+    private String idleHint(){return dotLink.isEmpty()?"Dot einrichten":"Bereit";}
     private boolean targetReady(){return OriginPolicy.sameDot(current,dotLink);}
     private boolean hasMic(){return checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;}
     private boolean active(){return requested||micArmed||pendingStart||ending;}
@@ -129,18 +159,31 @@ public final class BrowserActivity extends Activity {
         if(canonical.isEmpty()){report("Keine persönliche Dot-Seite");return;}
         close();rememberDot(canonical);setupFlow=false;authSeen=false;redirected=false;resumeAfterLogin=false;
         destination=dotDestination();showOrb();render("IDLE",idleHint());report("Dot-Link lokal gespeichert");
-        if(call)orbTap();
+        if(call)startCallFromUi();
     }
-    private void orbTap(){
-        if(ending||permissionPurpose!=0)return;
-        if(active()){endVoice();return;}
-        if(dotLink.isEmpty()){configureDot();return;}
+    private void startCallFromUi(){
+        if(active()||permissionPurpose!=0)return;
+        if(dotLink.isEmpty()){beginLogin(true);return;}
         if(!hasMic()){requestMic(1);return;}
         beginCall();
     }
+    private void consumeWidgetCall(){
+        if(!widgetCallPending||!foreground||!resumed)return;
+        widgetCallPending=false;firstLaunch=false;
+        if(active()||permissionPurpose!=0){showOrb();return;}
+        startCallFromUi();
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        if(DotWidgetProvider.ACTION_CALL.equals(intent.getAction())){
+            widgetCallPending=true;
+            setIntent(new Intent(this,BrowserActivity.class));
+            consumeWidgetCall();
+        }
+    }
     private void requestMic(int purpose){
         if(permissionPurpose!=0)return;
-        permissionPurpose=purpose;permissionGrantedPending=false;
+        permissionPurpose=purpose;permissionGrantedPending=false;updateCallButtons();
         requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},REQUEST_MIC);
     }
     private void beginCall(){
@@ -169,13 +212,15 @@ public final class BrowserActivity extends Activity {
         if(permissionGrantedPending){
             int purpose=permissionPurpose;permissionPurpose=0;permissionGrantedPending=false;firstLaunch=false;
             if(purpose==1)beginCall();else if(purpose==2)armMic(false);
+        }else if(widgetCallPending){
+            consumeWidgetCall();
         }else if(firstLaunch){
             firstLaunch=false;
             if(dotLink.isEmpty())beginLogin(autoCall);
-            else if(autoCall)orbTap();
+            else if(autoCall)startCallFromUi();
             else {destination=dotDestination();open();}
         }
-        tryPendingStart();
+        consumeWidgetCall();updateCallButtons();tryPendingStart();
     }
     @Override protected void onPause(){resumed=false;super.onPause();}
     @Override protected void onStop(){
@@ -265,7 +310,7 @@ public final class BrowserActivity extends Activity {
             boolean call=resumeAfterLogin;
             setupFlow=false;authSeen=false;redirected=false;resumeAfterLogin=false;
             showOrb();render("IDLE",idleHint());
-            if(call&&resumed&&!active())handler.post(()->{if(foreground&&resumed&&!active())orbTap();});
+            if(call&&resumed&&!active())handler.post(()->{if(foreground&&resumed&&!active())startCallFromUi();});
         }
         if(micArmed&&!requested&&!ending&&voiceOpen){requested=true;started=SystemClock.elapsedRealtime();showOrb();}
         if(ending){if(!voiceOpen)finishCall();return;}
@@ -280,11 +325,11 @@ public final class BrowserActivity extends Activity {
         if(voiceOpen){sawOpen=true;missingEnd=0;}
         else if(sawOpen&&voiceReady&&++missingEnd>=2){finishCall();return;}
         if(voiceOpen&&msg.optBoolean("connected")){
-            render("CONNECTED","Verbunden · Antippen: Auflegen");report("Anruf-Oberfläche und WebRTC aktiv");
+            render("CONNECTED","Verbunden");report("Anruf-Oberfläche und WebRTC aktiv");
         }else if(voiceOpen&&msg.optBoolean("dotTimer")&&!msg.optBoolean("failed")){
-            render("CONNECTED","Anruf läuft · Antippen: Auflegen");report("Anrufdauer läuft – Audio unbestätigt");
+            render("CONNECTED","Anruf läuft");report("Anrufdauer läuft – Audio unbestätigt");
         }else if(msg.optBoolean("failed")){
-            render("ERROR","Verbindung gestört · Antippen: Ende");report("WebRTC fehlgeschlagen");
+            render("ERROR","Verbindung gestört");report("WebRTC fehlgeschlagen");
         }else if(voiceOpen){
             render("CONNECTING","Anruf wird verbunden …");report("Anruf geöffnet – Audio unbestätigt");
         }else if(SystemClock.elapsedRealtime()-started>30000&&!sawOpen){
@@ -303,6 +348,7 @@ public final class BrowserActivity extends Activity {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         port=null;GeckoSession old=session;session=null;canGoBack=false;current="";
         if(old!=null){try{web.releaseSession();}catch(RuntimeException ignored){}if(old.isOpen()){old.setActive(false);old.close();}}
+        updateCallButtons();
     }
     private void finishCall(){close();destination=dotDestination();showOrb();render("IDLE",idleHint());report("Anruf beendet");}
     private void endVoice(){
@@ -330,7 +376,8 @@ public final class BrowserActivity extends Activity {
             p.getMenu().add(0,8,7,"Desktop kompakt");
             p.getMenu().add(0,9,8,"Mobile Website");
         }
-        p.getMenu().add(0,10,9,"Info · 0.4.0").setEnabled(false);
+        p.getMenu().add(0,11,9,"Widget zum Startbildschirm");
+        p.getMenu().add(0,10,10,"Info · 0.5.0").setEnabled(false);
         p.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
                 case 1:beginLogin(autoCall);return true;
@@ -342,9 +389,17 @@ public final class BrowserActivity extends Activity {
                 case 7:setBrowserMode(true,false);return true;
                 case 8:setBrowserMode(true,true);return true;
                 case 9:setBrowserMode(false,true);return true;
+                case 11:pinWidget();return true;
                 default:return false;
             }
         });p.show();
+    }
+    private void pinWidget(){
+        AppWidgetManager manager=AppWidgetManager.getInstance(this);
+        if(manager.isRequestPinAppWidgetSupported()){
+            if(!manager.requestPinAppWidget(new ComponentName(this,DotWidgetProvider.class),null,null))
+                Toast.makeText(this,"Widget über den Startbildschirm hinzufügen",Toast.LENGTH_LONG).show();
+        }else Toast.makeText(this,"Startbildschirm lange drücken → Widgets → Dots Lab",Toast.LENGTH_LONG).show();
     }
     private void armMic(boolean auto){
         if(!foreground||!resumed||session==null||!targetReady()||!hasMic())return;
@@ -355,13 +410,13 @@ public final class BrowserActivity extends Activity {
             render("CONNECTING","Dot wird angerufen …");send("dotStart");
             int attempt=generation;
             handler.postDelayed(()->{if(attempt==generation&&requested&&!ending&&!sawOpen)abortCall("Anruf nicht bestätigt · ⋮");},30000);
-        }else report("Mikrofon bereit – Anruf manuell starten");
+        }else {report("Mikrofon bereit – Anruf manuell starten");updateCallButtons();}
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] grants){
         super.onRequestPermissionsResult(code,names,grants);
         if(code!=REQUEST_MIC)return;
         if(grants.length==1&&grants[0]==PackageManager.PERMISSION_GRANTED){
-            if(foreground&&resumed){int purpose=permissionPurpose;permissionPurpose=0;if(purpose==1)beginCall();else if(purpose==2)armMic(false);}
+            if(foreground&&resumed){int purpose=permissionPurpose;permissionPurpose=0;if(purpose==1)beginCall();else if(purpose==2)armMic(false);updateCallButtons();}
             else permissionGrantedPending=true;
         }else{permissionPurpose=0;permissionGrantedPending=false;render("ERROR","Mikrofon nicht erlaubt");report("Mikrofon verweigert");}
     }
@@ -419,7 +474,7 @@ public final class BrowserActivity extends Activity {
         }
     };
     @Override public void onBackPressed(){
-        if(active()){endVoice();showOrb();}
+        if(active()){showOrb();} // Back is not a hang-up gesture; use the explicit red control.
         else if(orbScreen.getVisibility()!=View.VISIBLE)returnToOrb();
         else super.onBackPressed();
     }
