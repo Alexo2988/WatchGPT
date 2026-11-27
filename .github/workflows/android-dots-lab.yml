@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
         include:
           - abi: arm64-v8a
@@ -47,12 +47,12 @@ jobs:
           mkdir -p dist
           apk="$(find watch8-lab/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$apk"
-          cp "$apk" "dist/Dots-Lab-Android-0.6.1-${{ matrix.abi }}-${{ matrix.format }}.apk"
+          cp "$apk" "dist/Dots-Lab-Android-0.6.2-${{ matrix.abi }}-${{ matrix.format }}.apk"
           cp watch8-lab/THIRD_PARTY.md dist/
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Dots-Lab-Android-0.6.1-${{ matrix.abi }}-${{ matrix.format }}
+          name: Dots-Lab-Android-0.6.2-${{ matrix.abi }}-${{ matrix.format }}
           path: dist/
           retention-days: 7
           if-no-files-found: error

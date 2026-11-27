@@ -1,4 +1,4 @@
-# Dots Lab Android 0.6.1
+# Dots Lab Android 0.6.2
 
 One iteration: white minimal interface, multicolor procedural orb, system/IME safe-area insets, 62dp separated call and hang-up controls, home-screen widget and foreground call service. Same app ID and private preferences as 0.5.0. Android 11+. No ordinary ChatGPT voice mode.
 
@@ -21,3 +21,6 @@ No personal Dot URL, cookies, tokens, or chat messages in source or diagnostics.
 ## Startup hotfix 0.6.1
 
 The exact physical-device startup crash has not been diagnosed from logcat. Native UI is rendered before Gecko initialization; GeckoView is created lazily, and recoverable initialization failures return to the orb. The first automatic call is delayed until the UI is displayed. The app checks recent OS-recorded main-process crashes and skips automatic calls on the next launch, with a redacted local Startdiagnose dialog in the menu. Orb drawing avoids forced software layers and clipping. The primary compatibility APK restores the uncompressed native/dex packaging used in 0.5.0; a smaller compact build is available for comparison. CI adds a clean Android 15 x86_64 emulator launch smoke test, distinct from unit tests. ARM64 hardware and real Dot calls remain to be tested.
+
+## 0.6.2 verified crash cause
+The Android 15 emulator reproduced a main-thread NullPointerException at PhoneWindow.getInsetsController from BrowserActivity.onCreate, before the decor view existed. System-bar appearance is now applied to the attached root view after setContentView. The independent clean-launch regression test remains mandatory; successful compilation alone is not evidence that startup succeeds. Real-device call/background behavior still requires testing.

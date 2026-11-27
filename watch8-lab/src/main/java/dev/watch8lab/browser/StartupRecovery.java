@@ -36,6 +36,6 @@ final class StartupRecovery {
     }
     String summary(String fresh){
         String last=fresh.isEmpty()?prefs.getString("lastCrash","Kein gespeicherter Absturz"):fresh;
-        return "Version 0.6.1\nAndroid "+Build.VERSION.RELEASE+" / API "+Build.VERSION.SDK_INT+"\nABI "+(Build.SUPPORTED_ABIS.length>0?Build.SUPPORTED_ABIS[0]:"unbekannt")+"\nLetzter Fehler: "+last+"\nLetzter Startschritt: "+prefs.getString("stage","unbekannt");
+        return "Version 0.6.2\nAndroid "+Build.VERSION.RELEASE+" / API "+Build.VERSION.SDK_INT+"\nABI "+(Build.SUPPORTED_ABIS.length>0?Build.SUPPORTED_ABIS[0]:"unbekannt")+"\nLetzter Fehler: "+last+"\nLetzter Startschritt: "+prefs.getString("stage","unbekannt");
     }
 }

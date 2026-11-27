@@ -50,9 +50,6 @@ public final class BrowserActivity extends Activity implements DotCallController
         getWindow().setDecorFitsSystemWindows(false);
         getWindow().setStatusBarColor(Color.TRANSPARENT);getWindow().setNavigationBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarContrastEnforced(false);
-        WindowInsetsController system=getWindow().getInsetsController();
-        if(system!=null)system.setSystemBarsAppearance(WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
         root=new FrameLayout(this);root.setBackgroundColor(PAPER);
         root.setOnApplyWindowInsetsListener((v,insets)->{
             Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -82,13 +79,30 @@ public final class BrowserActivity extends Activity implements DotCallController
         LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,dp(62),1);left.setMarginEnd(dp(7));
         LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,dp(62),1);right.setMarginStart(dp(7));
         controls.addView(call,left);controls.addView(end,right);orbScreen.addView(controls,new LinearLayout.LayoutParams(-1,dp(70)));
-        setContentView(root);root.requestApplyInsets();
+        setContentView(root);
+        // DecorView and its insets controller must exist before configuring system bars.
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            @Override public void onViewAttachedToWindow(View v){
+                applySystemBarAppearance(v);
+                v.requestApplyInsets();
+            }
+            @Override public void onViewDetachedFromWindow(View v){}
+        });
+        if(root.isAttachedToWindow())applySystemBarAppearance(root);
+        root.requestApplyInsets();
         back.setOnClickListener(v->controller.backFromWeb());
         webMenu.setOnClickListener(this::menu);menu.setOnClickListener(this::menu);
         call.setOnClickListener(v->requestStart(false));end.setOnClickListener(v->controller.hangUp());
         orb.setClickable(false);orb.setFocusable(false);
         display("IDLE","Bereit","",false,false,false,controller.autoCall());
         recovery.stage("ui-ready");
+    }
+    private void applySystemBarAppearance(View view){
+        WindowInsetsController system=view.getWindowInsetsController();
+        if(system!=null){
+            int light=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            system.setSystemBarsAppearance(light,light);
+        }
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private Button button(String text,int bg,int color){
@@ -213,7 +227,7 @@ public final class BrowserActivity extends Activity implements DotCallController
             m.getMenu().add(0,12,11,"Mobile Website").setEnabled(idle);
         }
         m.getMenu().add(0,14,12,"Startdiagnose");
-        m.getMenu().add(0,13,13,"Info · 0.6.1").setEnabled(false);
+        m.getMenu().add(0,13,13,"Info · 0.6.2").setEnabled(false);
         m.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
                 case 1:controller.login(controller.autoCall());return true;
