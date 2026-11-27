@@ -1,0 +1,49 @@
+name: Dots Lab Android APK
+on:
+  push:
+    branches: [android-dots-lab]
+    paths:
+      - 'watch8-lab/**'
+      - '.github/workflows/android-dots-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Install Android SDK 37
+        run: |
+          sdkmanager --install 'platforms;android-36'
+      - name: Compile independent lab and unit tests
+        run: bash ./gradlew -p watch8-lab testDebugUnitTest assembleDebug -PwatchAbi=${{ matrix.abi }} --no-daemon
+      - name: Prepare debug APK
+        run: |
+          mkdir -p dist
+          apk="$(find watch8-lab/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$apk"
+          cp "$apk" "dist/Dots-Lab-Android-0.3.1-${{ matrix.abi }}.apk"
+          cp watch8-lab/THIRD_PARTY.md dist/
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dots-Lab-Android-0.3.1-${{ matrix.abi }}
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error

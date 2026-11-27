@@ -30,8 +30,8 @@ public final class BrowserActivity extends Activity {
     private FrameLayout root;
     private LinearLayout orbScreen;
     private VoiceOrb orb;
-    private TextView status, hint, heading;
-    private boolean desktop, compact=true, dotMode, foreground, micArmed, canGoBack, opening;
+    private TextView status, hint, heading, orbStatus;
+    private boolean desktop, compact=false, dotMode, foreground, micArmed, canGoBack, opening;
     private boolean startAfterPermission, requested, voiceReady, voiceOpen, pageContent, loaded;
     private long started, snapshotAt;
     private boolean pendingStart;
@@ -41,39 +41,43 @@ public final class BrowserActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().setStatusBarColor(Color.BLACK);getWindow().setNavigationBarColor(Color.BLACK);
         dotLink=OriginPolicy.dotUrl(getPreferences(MODE_PRIVATE).getString("personalDotLink",""));
         dotMode=getPreferences(MODE_PRIVATE).getBoolean("dotMode",true);desktop=dotMode;
-        if(state!=null){dotMode=state.getBoolean("dots");desktop=state.getBoolean("desktop");compact=state.getBoolean("compact",true);}
+        if(state!=null){dotMode=state.getBoolean("dots");desktop=state.getBoolean("desktop");compact=state.getBoolean("compact",false);}
         destination=dotMode?dotDestination():CHAT;
         root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);
         LinearLayout browser=new LinearLayout(this);browser.setOrientation(LinearLayout.VERTICAL);browser.setBackgroundColor(Color.BLACK);
         root.addView(browser,new FrameLayout.LayoutParams(-1,-1));
-        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);bar.setPadding(dp(24),dp(10),dp(24),0);
+        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);bar.setPadding(dp(12),dp(8),dp(12),0);
         Button chat=button("Chat"),dots=button("Dots"),back=button("Kugel"),opts=button("⋮");
-        for(Button b:new Button[]{chat,dots,back})bar.addView(b,new LinearLayout.LayoutParams(0,dp(34),1));
-        bar.addView(opts,new LinearLayout.LayoutParams(dp(32),dp(34)));browser.addView(bar);
+        for(Button b:new Button[]{chat,dots,back})bar.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));
+        bar.addView(opts,new LinearLayout.LayoutParams(dp(48),dp(48)));browser.addView(bar);
         web=new GeckoView(this);web.setBackgroundColor(Color.BLACK);
         browser.addView(web,new LinearLayout.LayoutParams(-1,0,1));
-        status=label("",10);status.setPadding(dp(25),dp(1),dp(25),dp(11));browser.addView(status);
+        status=label("",13);status.setPadding(dp(25),dp(1),dp(25),dp(11));browser.addView(status);
         orbScreen=new LinearLayout(this);orbScreen.setOrientation(LinearLayout.VERTICAL);orbScreen.setGravity(Gravity.CENTER);
-        orbScreen.setBackgroundColor(Color.BLACK);orbScreen.setClickable(true);orbScreen.setPadding(dp(24),dp(12),dp(24),dp(12));
+        orbScreen.setBackgroundColor(Color.BLACK);orbScreen.setClickable(true);orbScreen.setPadding(dp(24),dp(24),dp(24),dp(24));
         root.addView(orbScreen,new FrameLayout.LayoutParams(-1,-1));
-        heading=label("",13);orbScreen.addView(heading,new LinearLayout.LayoutParams(-1,dp(25)));
+        heading=label("",20);orbScreen.addView(heading,new LinearLayout.LayoutParams(-1,dp(48)));
         orb=new VoiceOrb(this);orbScreen.addView(orb,new LinearLayout.LayoutParams(-1,0,1));
-        hint=label("",12);hint.setMinHeight(dp(38));orbScreen.addView(hint,new LinearLayout.LayoutParams(-1,-2));
+        hint=label("",18);hint.setMinHeight(dp(48));orbScreen.addView(hint,new LinearLayout.LayoutParams(-1,-2));
+        orbStatus=label("",12);orbStatus.setPadding(0,dp(8),0,dp(12));orbScreen.addView(orbStatus,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER);
-        Button mode=button("Wechsel"),show=button("Web"),settings=button("⋮");
-        controls.addView(mode,new LinearLayout.LayoutParams(0,dp(32),1));
-        controls.addView(show,new LinearLayout.LayoutParams(0,dp(32),1));
-        controls.addView(settings,new LinearLayout.LayoutParams(dp(32),dp(32)));
-        orbScreen.addView(controls,new LinearLayout.LayoutParams(-1,dp(34)));
+        Button mode=button("Wechsel"),show=button("Web"),login=button("Anmelden"),settings=button("⋮");
+        controls.addView(mode,new LinearLayout.LayoutParams(0,dp(48),1));
+        controls.addView(show,new LinearLayout.LayoutParams(0,dp(48),1));
+        controls.addView(login,new LinearLayout.LayoutParams(0,dp(48),1));
+        controls.addView(settings,new LinearLayout.LayoutParams(dp(44),dp(48)));
+        orbScreen.addView(controls,new LinearLayout.LayoutParams(-1,dp(52)));
+        TextView version=label("Dots Lab Android · 0.3.1",11);orbScreen.addView(version,new LinearLayout.LayoutParams(-1,dp(24)));
         setContentView(root);
         chat.setOnClickListener(v->{select(false);showBrowser();});
-        dots.setOnClickListener(v->{select(true);showBrowser();});
+        dots.setOnClickListener(v->{select(true);openWeb();});
         back.setOnClickListener(v->showOrb());
         opts.setOnClickListener(this::menu);settings.setOnClickListener(this::menu);
         mode.setOnClickListener(v->select(!dotMode));show.setOnClickListener(v->openWeb());
+        login.setOnClickListener(v->{navigate(LOGIN,desktop,compact);showBrowser();});
         orb.setOnClickListener(v->orbTap());orb.setOnLongClickListener(v->{menu(settings);return true;});
         GestureDetector gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             @Override public boolean onDown(android.view.MotionEvent e){return true;}
@@ -88,10 +92,11 @@ public final class BrowserActivity extends Activity {
         report("Bereit");
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private Button button(String text){Button b=new Button(this);b.setText(text);b.setTextSize(11);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(0,0,0,0);return b;}
+    private Button button(String text){Button b=new Button(this);b.setText(text);b.setTextSize(14);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(0,0,0,0);return b;}
     private TextView label(String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(0xffe4ebed);v.setGravity(Gravity.CENTER);return v;}
     private void report(String event){
         status.setText((desktop?(compact?"Desktop kompakt":"Desktop breit"):"Mobil")+(micArmed?" · Mic an":" · Mic aus")+"\n"+event);
+        if(orbStatus!=null)orbStatus.setText((desktop?(compact?"Desktop kompakt":"Desktop breit"):"Mobil")+(micArmed?" · Mic an":" · Mic aus")+"\n"+event);
         if(!event.equals(lastReport)){Log.i(TAG,event);lastReport=event;}
     }
     private void render(String value,String text){phase=value;heading.setText(dotMode?"MEIN DOT":"CHATGPT LIVE");hint.setText(text);orb.state(value,dotMode);}
@@ -106,7 +111,7 @@ public final class BrowserActivity extends Activity {
     }
     private void select(boolean dot){
         if(!foreground)return;
-        close();dotMode=dot;compact=true;desktop=dot;
+        close();dotMode=dot;compact=false;desktop=dot;
         destination=dot?dotDestination():CHAT;
         getPreferences(MODE_PRIVATE).edit().putBoolean("dotMode",dot).apply();
         render("IDLE",idleHint());showOrb();
