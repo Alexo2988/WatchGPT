@@ -8,15 +8,15 @@ android {
         applicationId 'dev.watch8lab.browser.phone'
         minSdk 30
         targetSdk 35
-        versionCode 7
-        versionName '0.6.0-phone'
+        versionCode 8
+        versionName '0.6.1-phone'
         ndk {
             abiFilters.addAll(providers.gradleProperty('watchAbi').getOrElse('armeabi-v7a,arm64-v8a').split(',') as List)
         }
     }
     packaging {
-        jniLibs { useLegacyPackaging = true }
-        dex { useLegacyPackaging = true }
+        jniLibs { useLegacyPackaging = providers.gradleProperty('compactApk').getOrElse('false').toBoolean() }
+        dex { useLegacyPackaging = providers.gradleProperty('compactApk').getOrElse('false').toBoolean() }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

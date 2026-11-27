@@ -28,6 +28,10 @@ public final class BrowserActivity extends Activity implements DotCallController
     private FrameLayout root;
     private LinearLayout orbScreen;
     private GeckoView web;
+    private FrameLayout browserHolder;
+    private StartupRecovery recovery;
+    private String previousCrash="";
+    private boolean initialScheduled;
     private VoiceOrb orb;
     private TextView hint,status;
     private Button call,end;
@@ -35,6 +39,9 @@ public final class BrowserActivity extends Activity implements DotCallController
 
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
+        recovery=new StartupRecovery(this);
+        previousCrash=recovery.previousCrash();
+        recovery.stage("native-ui");
         controller=DotCallController.get(this);
         firstLaunch=saved==null;
         widgetPending=DotWidgetProvider.ACTION_CALL.equals(getIntent().getAction());
@@ -58,7 +65,7 @@ public final class BrowserActivity extends Activity implements DotCallController
         Button back=button("Zur Kugel",0xffeeeeec,INK),webMenu=menuButton();
         nav.addView(back,new LinearLayout.LayoutParams(-2,dp(52)));nav.addView(webMenu,new LinearLayout.LayoutParams(dp(54),dp(54)));
         browser.addView(nav);
-        web=new GeckoView(this);web.setBackgroundColor(PAPER);browser.addView(web,new LinearLayout.LayoutParams(-1,0,1));
+        browserHolder=new FrameLayout(this);browser.addView(browserHolder,new LinearLayout.LayoutParams(-1,0,1));
         status=label("",12,0xff65666b);status.setPadding(dp(16),dp(8),dp(16),dp(12));browser.addView(status);
 
         orbScreen=new LinearLayout(this);orbScreen.setOrientation(LinearLayout.VERTICAL);orbScreen.setGravity(Gravity.CENTER);
@@ -81,6 +88,7 @@ public final class BrowserActivity extends Activity implements DotCallController
         call.setOnClickListener(v->requestStart(false));end.setOnClickListener(v->controller.hangUp());
         orb.setClickable(false);orb.setFocusable(false);
         display("IDLE","Bereit","",false,false,false,controller.autoCall());
+        recovery.stage("ui-ready");
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private Button button(String text,int bg,int color){
@@ -105,6 +113,14 @@ public final class BrowserActivity extends Activity implements DotCallController
         if(busy)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
+    @Override public GeckoView browserView(){
+        if(web==null){
+            recovery.stage("gecko-view");
+            GeckoView created=new GeckoView(this);created.setBackgroundColor(PAPER);
+            browserHolder.addView(created,new FrameLayout.LayoutParams(-1,-1));web=created;
+        }
+        return web;
+    }
     @Override protected void onStart(){super.onStart();controller.attach(this,web);}
     @Override protected void onResume(){
         super.onResume();resumed=true;controller.setResumed(this,true);
@@ -114,9 +130,21 @@ public final class BrowserActivity extends Activity implements DotCallController
         }else if(widgetPending){
             widgetPending=false;firstLaunch=false;
             if(controller.busy())controller.showOrb();else requestStart(false);
-        }else if(firstLaunch){
-            firstLaunch=false;
-            if(controller.busy()||showOnly)controller.showOrb();else controller.launch(controller.autoCall());
+        }else if(firstLaunch&&!initialScheduled){
+            initialScheduled=true;
+            root.postDelayed(()->{
+                initialScheduled=false;
+                if(!resumed||!firstLaunch||isFinishing()||isDestroyed())return;
+                firstLaunch=false;
+                if(controller.busy()||showOnly){controller.showOrb();return;}
+                if(!previousCrash.isEmpty()){
+                    controller.permissionDenied("Letzter Start abgebrochen · erneut anrufen");
+                    Toast.makeText(this,"Sicherer Start. Details unter ⋮ → Startdiagnose.",Toast.LENGTH_LONG).show();
+                    return;
+                }
+                recovery.stage("auto-launch");
+                controller.launch(controller.autoCall());
+            },400);
         }
     }
     @Override protected void onPause(){resumed=false;controller.setResumed(this,false);super.onPause();}
@@ -139,7 +167,7 @@ public final class BrowserActivity extends Activity implements DotCallController
     @Override public void requestStart(boolean manual){
         if(!resumed||controller.busy()||permissionPending)return;
         if(controller.dotLink().isEmpty()){controller.login(true);return;}
-        if(granted()){controller.startCall(manual);return;}
+        if(granted()){recovery.stage("call-start");controller.startCall(manual);return;}
         ArrayList<String> needs=new ArrayList<>();
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)needs.add(Manifest.permission.RECORD_AUDIO);
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
@@ -184,7 +212,8 @@ public final class BrowserActivity extends Activity implements DotCallController
             m.getMenu().add(0,11,10,"Desktop kompakt").setEnabled(idle);
             m.getMenu().add(0,12,11,"Mobile Website").setEnabled(idle);
         }
-        m.getMenu().add(0,13,12,"Info · 0.6.0").setEnabled(false);
+        m.getMenu().add(0,14,12,"Startdiagnose");
+        m.getMenu().add(0,13,13,"Info · 0.6.1").setEnabled(false);
         m.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
                 case 1:controller.login(controller.autoCall());return true;
@@ -199,6 +228,7 @@ public final class BrowserActivity extends Activity implements DotCallController
                 case 10:controller.browserMode(true,false);return true;
                 case 11:controller.browserMode(true,true);return true;
                 case 12:controller.browserMode(false,true);return true;
+                case 14:new AlertDialog.Builder(this).setTitle("Startdiagnose").setMessage(recovery.summary(previousCrash)).setPositiveButton("OK",null).show();return true;
                 default:return false;
             }
         });m.show();

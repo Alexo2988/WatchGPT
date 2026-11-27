@@ -25,6 +25,7 @@ final class DotCallController {
     interface Ui {
         void display(String phase,String text,String detail,boolean browser,boolean busy,boolean ending,boolean autoCall);
         void requestStart(boolean manual);
+        GeckoView browserView();
     }
 
     static DotCallController get(Context c){
@@ -88,8 +89,10 @@ final class DotCallController {
     void attach(Ui owner,GeckoView gecko){
         if(view!=null&&view!=gecko)releaseView();
         ui=owner;view=gecko;
-        if(session!=null){view.setSession(session);session.setActive(true);session.setFocused(true);send("inspect");}
-        else if(showWeb&&!opening)openSession();
+        if(session!=null){
+            try{if(view==null)view=owner.browserView();view.setSession(session);session.setActive(true);session.setFocused(true);send("inspect");}
+            catch(RuntimeException|LinkageError failure){abort("Browser-Oberfläche konnte nicht starten");}
+        }else if(showWeb&&!opening)openSession();
         publish();
     }
     void setResumed(Ui owner,boolean value){
@@ -252,17 +255,20 @@ final class DotCallController {
         if((!visible()&&!busy())||session!=null||opening)return;
         opening=true;final int attempt=++generation;
         try{
+            new StartupRecovery(app).stage("gecko-runtime");
             if(runtime==null)runtime=GeckoRuntime.create(app,new GeckoRuntimeSettings.Builder().javaScriptEnabled(true)
                 .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_LIGHT).remoteDebuggingEnabled(false).consoleOutput(false).build());
             runtime.getWebExtensionController().ensureBuiltIn("resource://android/assets/labvoice/",EXT)
                 .accept(ext->handler.post(()->{
                     if(attempt!=generation)return;opening=false;createSession(ext);
                 }),error->handler.post(()->{if(attempt==generation){opening=false;abort("Browser-Erweiterung nicht verfügbar");}}));
-        }catch(RuntimeException e){opening=false;abort("Browserstart fehlgeschlagen");}
+        }catch(RuntimeException|LinkageError e){opening=false;Log.e(TAG,"Gecko start failed: "+e.getClass().getSimpleName());abort("Browserstart fehlgeschlagen · ⋮");}
     }
     private void createSession(WebExtension ext){
         if((!visible()&&!busy())||session!=null)return;
         try{
+            new StartupRecovery(app).stage("gecko-session");
+            if(ui!=null&&view==null)view=ui.browserView();
             GeckoSession created=new GeckoSession(new GeckoSessionSettings.Builder().allowJavascript(true).usePrivateMode(false)
                 .userAgentMode(desktop?GeckoSessionSettings.USER_AGENT_MODE_DESKTOP:GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
                 .viewportMode(desktop&&!compact?GeckoSessionSettings.VIEWPORT_MODE_DESKTOP:GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
@@ -299,7 +305,8 @@ final class DotCallController {
             created.open(runtime);
             if(view!=null)view.setSession(created);
             created.setActive(true);created.setFocused(visible());created.loadUri(destination);
-        }catch(RuntimeException e){abort("Browserstart fehlgeschlagen");}
+            new StartupRecovery(app).stage("gecko-loaded");
+        }catch(RuntimeException|LinkageError e){Log.e(TAG,"Session start failed: "+e.getClass().getSimpleName());abort("Browserstart fehlgeschlagen · ⋮");}
     }
     private boolean valid(WebExtension.Port p){return p.sender.session==session&&p.sender.isTopLevel()&&OriginPolicy.chatPage(p.sender.url);}
     private void send(String action){

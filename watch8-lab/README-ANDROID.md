@@ -1,4 +1,4 @@
-# Dots Lab Android 0.6.0
+# Dots Lab Android 0.6.1
 
 One iteration: white minimal interface, multicolor procedural orb, system/IME safe-area insets, 62dp separated call and hang-up controls, home-screen widget and foreground call service. Same app ID and private preferences as 0.5.0. Android 11+. No ordinary ChatGPT voice mode.
 
@@ -17,3 +17,7 @@ A process-scoped controller owns GeckoSession and the existing, working Dot web 
 7. OEM process killers, GeckoView/site lifecycle and physical-device audio behavior are not guaranteed by compilation; these tests are mandatory. The UI animation reflects call state, not measured speech amplitude.
 
 No personal Dot URL, cookies, tokens, or chat messages in source or diagnostics. Not an official OpenAI app. Debug APK signing may differ between CI builds; an uninstall/reinstall may lose local session and settings. Compressed APK packaging is retained to reduce download size.
+
+## Startup hotfix 0.6.1
+
+The exact physical-device startup crash has not been diagnosed from logcat. Native UI is rendered before Gecko initialization; GeckoView is created lazily, and recoverable initialization failures return to the orb. The first automatic call is delayed until the UI is displayed. The app checks recent OS-recorded main-process crashes and skips automatic calls on the next launch, with a redacted local Startdiagnose dialog in the menu. Orb drawing avoids forced software layers and clipping. The primary compatibility APK restores the uncompressed native/dex packaging used in 0.5.0; a smaller compact build is available for comparison. CI adds a clean Android 15 x86_64 emulator launch smoke test, distinct from unit tests. ARM64 hardware and real Dot calls remain to be tested.
