@@ -28,6 +28,22 @@ final class OriginPolicy {
         return p != null && !p.equals("/auth") && !p.startsWith("/auth/");
     }
 
+    // A personal Dot link stays on the device; never store query/fragment or credentials.
+    static String dotUrl(String raw) {
+        if (!"chatgpt.com".equals(host(raw))) return "";
+        URI u = URI.create(raw);
+        String p = u.getRawPath();
+        if (p == null || !p.matches("/dots/[A-Za-z0-9._~-]{1,256}/?")) return "";
+        if (p.endsWith("/")) p = p.substring(0,p.length()-1);
+        if (p.endsWith("/.") || p.endsWith("/..")) return "";
+        return "https://chatgpt.com" + p;
+    }
+
+    static boolean sameDot(String raw, String saved) {
+        String a=dotUrl(raw), b=dotUrl(saved);
+        return !a.isEmpty() && a.equals(b);
+    }
+
     static boolean capture(String raw, String current, boolean foreground, boolean armed, boolean permission) {
         return foreground && armed && permission && chatPage(raw) && chatPage(current);
     }

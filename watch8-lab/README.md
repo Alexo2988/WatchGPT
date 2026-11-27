@@ -1,4 +1,4 @@
-# Watch8 Dots Lab 0.2.0
+# Watch8 Dots Lab 0.3.0
 
 Experimenteller Browser-Testclient für Samsung Galaxy Watch 8. Eigenständiges Modul im WatchGPT-Fork: kein ursprünglicher App-Quellcode, kein übernommenes Orb-Bild und kein Original-Updater im APK. Die unveränderte Upstream-App bleibt separat installierbar.
 
@@ -44,3 +44,14 @@ Status: experimenteller Quellcode, weder erfolgreicher APK-Build noch Hardware-K
 - Diagnose: Browserinhalte vorhanden/nicht vorhanden, aggregierte JavaScript-Fehlerzahl und Viewportbreite; keine Chattexte, Cookies, Tokens oder vollständigen URLs in Logs. Ein leerer Textbereich ist lediglich ein Indiz, kein sicherer Beweis für einen JavaScript-Fehler.
 - Debug-APK: Bei abweichendem Signaturzertifikat gegenüber dem vorherigen CI-Build ist eine Neuinstallation erforderlich (lokales Browserprofil geht verloren).
 - Hardwaretest, Dots-Zugang und Sprachübertragung weiterhin ausstehend.
+
+## Version 0.3.0 – Direct Dot Call (experimentell)
+
+- Persönlichen Dot-Link in der App eingeben oder den aktuell geöffneten Dot im Webmodus über das Menü speichern. Er bleibt in lokalen App-Einstellungen, ohne Backup, ohne Query/Fragment und ohne Übertragung an GitHub.
+- Der Startbildschirm bevorzugt Dots. Bei gespeichertem Dot wird keine ChatGPT-Homepage beim App-Start geladen. Antippen lädt bei Bedarf ausschließlich die gespeicherte Dot-Route im normalen GeckoView-Webkontext unter der Kugel. Dazu gehören weiterhin die von der offiziellen Seite benötigten Ressourcen.
+- Ein expliziter Tap startet nach eindeutiger Erkennung einer sichtbaren, aktivierten Anruftaste und Mikrofonberechtigung den normalen Web-Anruf. Nur genau eine passende Schaltfläche auf der gespeicherten Dot-Route wird betätigt. Unbekannte oder mehrdeutige Steuerelemente führen zur Diagnose; kein Blindklick.
+- Die tatsächlichen HTML-Labels der persönlichen Seite sind noch nicht verifiziert. Deutsche und englische erwartete Anruf-Labels sind experimentelle Selektoren. Wenn nicht erkannt, Webmodus verwenden und die originale Anruftaste selbst betätigen; nach lokaler Mikrofonfreigabe kann die App einen erkannten offenen Anruf übernehmen.
+- Verbindungsstatus: eindeutiger Auflegen-Control plus WebRTC-Peer oder fortschreitender Timer in der Nähe des Controls. Der Timer ist nur ein Hinweis auf den Anrufzustand, nicht auf funktionierenden Audiotransport.
+- Antippen während eines Anrufs versucht aufzulegen und schließt lokal die Session, um das Mikrofon sicher freizugeben; keine automatische Wiederwahl. Hintergrundwechsel beendet aktive Aufnahme.
+- Keine privaten API-Endpunkte, kein Token-Export, keine Netzwerkprotokoll-Rekonstruktion. Die Seite bleibt für den Web-Anruf technisch erforderlich. Browserfreie native Dot-Anrufe sind mangels bestätigter öffentlicher Anruf-API nicht umgesetzt.
+- Noch kein Test auf physischer Watch 8. Der Anruf ist auf einem angemeldeten Smartphone-Browser beobachtet, nicht in GeckoView auf Wear OS bestätigt.

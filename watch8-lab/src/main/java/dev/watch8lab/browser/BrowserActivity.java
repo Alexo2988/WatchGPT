@@ -2,6 +2,8 @@ package dev.watch8lab.browser;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.text.InputType;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -32,13 +34,18 @@ public final class BrowserActivity extends Activity {
     private boolean desktop, compact=true, dotMode, foreground, micArmed, canGoBack, opening;
     private boolean startAfterPermission, requested, voiceReady, voiceOpen, pageContent, loaded;
     private long started, snapshotAt;
+    private boolean pendingStart;
+    private String dotLink="";
     private int generation, blanks;
     private String destination=CHAT,current=CHAT,phase="IDLE",lastReport="";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        if(state!=null){dotMode=state.getBoolean("dots");desktop=state.getBoolean("desktop");compact=state.getBoolean("compact",true);destination=dotMode?DOTS:CHAT;}
+        dotLink=OriginPolicy.dotUrl(getPreferences(MODE_PRIVATE).getString("personalDotLink",""));
+        dotMode=getPreferences(MODE_PRIVATE).getBoolean("dotMode",true);desktop=dotMode;
+        if(state!=null){dotMode=state.getBoolean("dots");desktop=state.getBoolean("desktop");compact=state.getBoolean("compact",true);}
+        destination=dotMode?dotDestination():CHAT;
         root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);
         LinearLayout browser=new LinearLayout(this);browser.setOrientation(LinearLayout.VERTICAL);browser.setBackgroundColor(Color.BLACK);
         root.addView(browser,new FrameLayout.LayoutParams(-1,-1));
@@ -66,7 +73,7 @@ public final class BrowserActivity extends Activity {
         dots.setOnClickListener(v->{select(true);showBrowser();});
         back.setOnClickListener(v->showOrb());
         opts.setOnClickListener(this::menu);settings.setOnClickListener(this::menu);
-        mode.setOnClickListener(v->select(!dotMode));show.setOnClickListener(v->showBrowser());
+        mode.setOnClickListener(v->select(!dotMode));show.setOnClickListener(v->openWeb());
         orb.setOnClickListener(v->orbTap());orb.setOnLongClickListener(v->{menu(settings);return true;});
         GestureDetector gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             @Override public boolean onDown(android.view.MotionEvent e){return true;}
@@ -77,7 +84,7 @@ public final class BrowserActivity extends Activity {
             }
         });
         orb.setOnTouchListener((v,e)->{gestures.onTouchEvent(e);return true;});
-        render("IDLE",dotMode?"Antippen: Dot öffnen":"Antippen zum Sprechen");
+        render("IDLE",idleHint());
         report("Bereit");
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -90,31 +97,71 @@ public final class BrowserActivity extends Activity {
     private void render(String value,String text){phase=value;heading.setText(dotMode?"MEIN DOT":"CHATGPT LIVE");hint.setText(text);orb.state(value,dotMode);}
     private void showBrowser(){orbScreen.setVisibility(View.GONE);}
     private void showOrb(){orbScreen.setVisibility(View.VISIBLE);orbScreen.bringToFront();}
+    private String dotDestination(){return dotLink.isEmpty()?DOTS:dotLink;}
+    private String idleHint(){return dotMode?(dotLink.isEmpty()?"Dot-Link einrichten":"Antippen zum Anrufen"):"Antippen zum Sprechen";}
+    private boolean targetReady(){return dotMode?OriginPolicy.sameDot(current,dotLink):OriginPolicy.chatPage(current)&&OriginPolicy.dotUrl(current).isEmpty();}
+    private void openWeb(){
+        showBrowser();
+        if(session==null&&!opening){destination=dotMode?dotDestination():CHAT;open();}
+    }
     private void select(boolean dot){
         if(!foreground)return;
-        dotMode=dot;compact=true;
-        navigate(dot?DOTS:CHAT,dot,true);
-        render("IDLE",dot?"Antippen: Dot öffnen":"Antippen zum Sprechen");showOrb();
+        close();dotMode=dot;compact=true;desktop=dot;
+        destination=dot?dotDestination():CHAT;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("dotMode",dot).apply();
+        render("IDLE",idleHint());showOrb();
+        // Dots are lazy-loaded from the saved deep link only when requested.
+        if(!dot)open();
+    }
+    private void configureDot(){
+        EditText input=new EditText(this);
+        input.setSingleLine(true);input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+        input.setHint("https://chatgpt.com/dots/…");input.setText(dotLink);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Persönlicher Dot-Link").setView(input)
+            .setPositiveButton("Speichern",null).setNegativeButton("Abbrechen",null)
+            .setNeutralButton("Im Web wählen",(d,w)->{select(true);openWeb();}).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String canonical=OriginPolicy.dotUrl(input.getText().toString().trim());
+            if(canonical.isEmpty()){input.setError("Gültigen persönlichen Dot-Link eingeben");return;}
+            saveDot(canonical);dialog.dismiss();
+        }));
+        dialog.show();
+    }
+    private void saveDot(String raw){
+        String canonical=OriginPolicy.dotUrl(raw);
+        if(canonical.isEmpty()){report("Keine persönliche Dot-Seite");return;}
+        dotLink=canonical;getPreferences(MODE_PRIVATE).edit().putString("personalDotLink",canonical).apply();
+        select(true);report("Dot-Link lokal gespeichert");
     }
     private void orbTap(){
-        if(dotMode){showBrowser();if(session==null)open();return;}
-        if(requested||micArmed){endVoice();return;}
-        if(session==null){open();render("IDLE","Browser lädt – erneut tippen");return;}
-        if(!OriginPolicy.chatPage(current)||!voiceReady||port==null||SystemClock.elapsedRealtime()-snapshotAt>4000){
-            showBrowser();report("Voice-Schaltfläche nicht erkannt – Anmeldung prüfen");return;
+        if(requested||micArmed||pendingStart||startAfterPermission){endVoice();return;}
+        if(dotMode&&dotLink.isEmpty()){configureDot();return;}
+        if(dotMode && (session==null||!targetReady())){
+            close();destination=dotDestination();
         }
-        startAfterPermission=true;
+        if(!dotMode&&session==null)destination=CHAT;
+        pendingStart=true;render("CONNECTING",dotMode?"Dot wird vorbereitet":"ChatGPT wird vorbereitet");
+        if(session==null)open();
+        tryPendingStart();
+        final int attempt=generation;
+        handler.postDelayed(()->{
+            if(attempt==generation&&pendingStart){pendingStart=false;render("ERROR","Anruftaste fehlt · Web prüfen");report("Kein eindeutig erkannter Start");}
+        },25000);
+    }
+    private void tryPendingStart(){
+        if(!foreground||!pendingStart||!targetReady()||!voiceReady||port==null||SystemClock.elapsedRealtime()-snapshotAt>4000)return;
+        pendingStart=false;startAfterPermission=true;
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},REQUEST_MIC);
         else armMic();
     }
     @Override protected void onStart(){
         super.onStart();foreground=true;
-        if(session==null)open();else{session.setActive(true);session.setFocused(true);send("inspect");}
+        if(session==null){if(!dotMode||orbScreen.getVisibility()!=View.VISIBLE)open();}else{session.setActive(true);session.setFocused(true);send("inspect");}
     }
     @Override protected void onStop(){
-        foreground=false;startAfterPermission=false;
-        if(micArmed||requested){close();render("IDLE",dotMode?"Antippen: Dot öffnen":"Antippen zum Sprechen");}
+        foreground=false;startAfterPermission=false;pendingStart=false;
+        if(micArmed||requested){close();render("IDLE",idleHint());}
         else if(session!=null){session.setFocused(false);session.setActive(false);}
         else if(opening){generation++;opening=false;}
         super.onStop();
@@ -185,22 +232,32 @@ public final class BrowserActivity extends Activity {
     }
     private void accept(JSONObject msg){
         if(!foreground||!"snapshot".equals(msg.optString("kind")))return;
-        snapshotAt=SystemClock.elapsedRealtime();voiceReady=msg.optBoolean("voiceReady");voiceOpen=msg.optBoolean("voiceOpen");pageContent=msg.optBoolean("content");
+        snapshotAt=SystemClock.elapsedRealtime();
+        voiceReady=targetReady()&&msg.optBoolean(dotMode?"dotReady":"voiceReady");
+        voiceOpen=targetReady()&&msg.optBoolean(dotMode?"dotOpen":"voiceOpen");
+        pageContent=msg.optBoolean("content");
+        if(pendingStart&&msg.optBoolean("login")&&!voiceReady){
+            pendingStart=false;showBrowser();render("IDLE","Bitte anmelden");report("Anmeldung erforderlich");return;
+        }
+        if(dotMode&&micArmed&&!requested&&voiceOpen){requested=true;started=SystemClock.elapsedRealtime();showOrb();}
+        tryPendingStart();
         if(msg.optBoolean("ready")&&loaded){
             if(!pageContent)blanks++;else blanks=0;
             if(blanks>=3)report("Inhalt fehlt · JS-Fehler "+Math.max(0,Math.min(999,msg.optInt("errors")))+" · Breite "+Math.max(0,Math.min(4096,msg.optInt("width"))));
-            else if(pageContent&&!requested)report(voiceReady?"Voice-Schaltfläche verfügbar":"Webinhalt vorhanden");
+            else if(pageContent&&!requested)report(voiceReady?(dotMode?"Dot-Anruftaste erkannt":"Voice-Schaltfläche verfügbar"):dotMode?"Dot-Anruftasten: "+Math.max(0,Math.min(9,msg.optInt("dotStartCount"))):"Webinhalt vorhanden");
         }
         if(!requested)return;
-        if("CONTROL_MISSING".equals(msg.optString("result"))){
-            render("ERROR","Voice nicht gefunden");showBrowser();report("Voice manuell starten");return;
+        if("CONTROL_MISSING".equals(msg.optString("result"))||"WRONG_PAGE".equals(msg.optString("result"))){
+            render("ERROR","Anruftaste nicht gefunden · Web prüfen");report("Startsteuerung nicht erkannt");return;
         }
         if(voiceOpen&&msg.optBoolean("connected")){
-            render("CONNECTED","WebRTC verbunden");report("Voice-Oberfläche und WebRTC aktiv");
+            render("CONNECTED",dotMode?"Dot verbunden · Antippen: Ende":"WebRTC verbunden");report("Anruf-Oberfläche und WebRTC aktiv");
+        }else if(dotMode&&voiceOpen&&msg.optBoolean("dotTimer")&&!msg.optBoolean("failed")){
+            render("CONNECTED","Anruf läuft · Audio unbestätigt");report("Anrufdauer läuft – Audio unbestätigt");
         }else if(msg.optBoolean("failed")){
             render("ERROR","WebRTC-Verbindung gestört");report("WebRTC fehlgeschlagen – Web öffnen");
         }else if(voiceOpen){
-            render("CONNECTING","Voice geöffnet · Verbindung prüfen");report("Voice geöffnet – Audio unbestätigt");
+            render("CONNECTING",dotMode?"Dot-Anruf geöffnet":"Voice geöffnet · Verbindung prüfen");report("Anruf geöffnet – Audio unbestätigt");
         }else if(SystemClock.elapsedRealtime()-started>12000){
             render("ERROR","Voice nicht bestätigt · Web öffnen");report("Kein bestätigter Voice-Start");
         }else{
@@ -209,7 +266,7 @@ public final class BrowserActivity extends Activity {
     }
     private void failed(GeckoSession source){if(source!=session)return;close();render("ERROR","Browser gestoppt");report("Browser gestoppt – neu laden");}
     private void close(){
-        generation++;opening=false;handler.removeCallbacksAndMessages(null);requested=false;micArmed=false;startAfterPermission=false;
+        generation++;opening=false;handler.removeCallbacksAndMessages(null);requested=false;micArmed=false;startAfterPermission=false;pendingStart=false;
         voiceReady=false;voiceOpen=false;loaded=false;pageContent=false;snapshotAt=0;blanks=0;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         port=null;GeckoSession old=session;session=null;canGoBack=false;
@@ -231,15 +288,19 @@ public final class BrowserActivity extends Activity {
         p.getMenu().add(0,5,4,"Browser anzeigen");
         p.getMenu().add(0,6,5,"Neu laden");
         p.getMenu().add(0,7,6,"Anmelden");
+        p.getMenu().add(0,8,7,"Dot-Link einrichten");
+        p.getMenu().add(0,9,8,"Aktuellen Dot speichern");
         p.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
-                case 1:navigate(dotMode?DOTS:CHAT,true,true);showBrowser();return true;
-                case 2:navigate(dotMode?DOTS:CHAT,true,false);showBrowser();return true;
-                case 3:navigate(dotMode?DOTS:CHAT,false,true);showBrowser();return true;
+                case 1:navigate(dotMode?dotDestination():CHAT,true,true);showBrowser();return true;
+                case 2:navigate(dotMode?dotDestination():CHAT,true,false);showBrowser();return true;
+                case 3:navigate(dotMode?dotDestination():CHAT,false,true);showBrowser();return true;
                 case 4:if(micArmed)endVoice();else manualMic();return true;
-                case 5:showBrowser();return true;
-                case 6:navigate(dotMode?DOTS:CHAT,desktop,compact);showBrowser();return true;
+                case 5:openWeb();return true;
+                case 6:navigate(dotMode?dotDestination():CHAT,desktop,compact);showBrowser();return true;
                 case 7:navigate(LOGIN,desktop,compact);showBrowser();return true;
+                case 8:configureDot();return true;
+                case 9:saveDot(current);return true;
                 default:return false;
             }
         });p.show();
@@ -254,11 +315,11 @@ public final class BrowserActivity extends Activity {
     private void armMic(){
         boolean auto=startAfterPermission;startAfterPermission=false;
         if(!foreground||session==null||!OriginPolicy.chatPage(current))return;
-        if(auto&&(!voiceReady||port==null||SystemClock.elapsedRealtime()-snapshotAt>4000)){showBrowser();report("Voice-Schaltfläche nicht verfügbar");return;}
+        if(auto&&(!targetReady()||!voiceReady||port==null||SystemClock.elapsedRealtime()-snapshotAt>4000)){render("ERROR","Anruftaste nicht verfügbar");report("Anruftaste nicht verfügbar");return;}
         micArmed=true;getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         requested=auto;started=SystemClock.elapsedRealtime();
         if(auto){
-            render("CONNECTING","Voice wird angefordert");send("start");
+            render("CONNECTING",dotMode?"Dot wird angerufen":"Voice wird angefordert");send(dotMode?"dotStart":"start");
             int attempt=generation;
             handler.postDelayed(()->{if(attempt==generation&&requested&&!phase.equals("CONNECTED")){render("ERROR","Voice nicht bestätigt · Web öffnen");report("Keine bestätigte Sprachverbindung");}},15000);
         }else report("Mikrofon bereit – Voice auf Webseite starten");
@@ -268,8 +329,13 @@ public final class BrowserActivity extends Activity {
         if(code==REQUEST_MIC){if(grants.length==1&&grants[0]==PackageManager.PERMISSION_GRANTED)armMic();
             else{startAfterPermission=false;render("ERROR","Mikrofon nicht erlaubt");report("Mikrofon verweigert");}}
     }
-    private void endVoice(){send("end");close();destination=dotMode?DOTS:CHAT;open();render("IDLE",dotMode?"Antippen: Dot öffnen":"Antippen zum Sprechen");report("Mikrofon aus");}
-    private boolean capture(GeckoSession source,String uri){return source==session&&OriginPolicy.capture(uri,current,foreground,micArmed,checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED);}
+    private void endVoice(){
+        if(requested||micArmed)send(dotMode?"dotEnd":"end");
+        close();destination=dotMode?dotDestination():CHAT;
+        if(!dotMode)open();
+        render("IDLE",idleHint());report("Mikrofon aus");
+    }
+    private boolean capture(GeckoSession source,String uri){return source==session&&(!dotMode||OriginPolicy.sameDot(current,dotLink))&&OriginPolicy.capture(uri,current,foreground,micArmed,checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED);}
     private final GeckoSession.NavigationDelegate navigation=new GeckoSession.NavigationDelegate(){
         @Override public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession source,LoadRequest request){
             if(source!=session||!OriginPolicy.navigation(request.uri)){if(source==session)report("Navigation blockiert");return GeckoResult.fromValue(AllowOrDeny.DENY);}
@@ -279,8 +345,10 @@ public final class BrowserActivity extends Activity {
         @Override public void onLocationChange(GeckoSession source,String url,List<GeckoSession.PermissionDelegate.ContentPermission> permissions,Boolean gesture){
             if(source!=session)return;current=url==null?"":url;
             if(!OriginPolicy.chatPage(current)){
-                showBrowser();
+                pendingStart=false;showBrowser();
                 if(micArmed||requested){String next=current;close();if(OriginPolicy.navigation(next)){destination=next;web.post(()->open());}}
+            }else if(dotMode&&(micArmed||requested)&&!OriginPolicy.sameDot(current,dotLink)){
+                close();destination=dotDestination();render("ERROR","Dot-Seite gewechselt");report("Mikrofon beendet");
             }
             report(OriginPolicy.navigation(current)?OriginPolicy.host(current):"Unbekannte Adresse");
         }
@@ -305,7 +373,7 @@ public final class BrowserActivity extends Activity {
         }
     };
     @Override public void onBackPressed(){
-        if(requested||micArmed){endVoice();showOrb();}
+        if(requested||micArmed||pendingStart||startAfterPermission){endVoice();showOrb();}
         else if(orbScreen.getVisibility()!=View.VISIBLE)showOrb();
         else super.onBackPressed();
     }
