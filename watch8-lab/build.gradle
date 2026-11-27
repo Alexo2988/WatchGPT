@@ -1,0 +1,25 @@
+plugins {
+    id 'com.android.application' version '9.1.1'
+}
+android {
+    namespace 'dev.watch8lab.browser'
+    compileSdk { version = release(37) { minorApiLevel = 0 } }
+    defaultConfig {
+        applicationId 'dev.watch8lab.browser'
+        minSdk 30
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        ndk {
+            abiFilters.addAll(providers.gradleProperty('watchAbi').getOrElse('armeabi-v7a,arm64-v8a').split(',') as List)
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'org.mozilla.geckoview:geckoview:155.0.20260903215306'
+    testImplementation 'junit:junit:4.13.2'
+}
