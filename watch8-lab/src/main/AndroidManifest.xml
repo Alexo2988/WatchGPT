@@ -5,10 +5,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
-    <application android:label="Dots Lab Android" android:theme="@android:style/Theme.Material.NoActionBar"
+    <application android:label="Dots Lab" android:theme="@android:style/Theme.Material.NoActionBar"
         android:allowBackup="false" android:fullBackupContent="false" android:usesCleartextTraffic="false"
         android:icon="@drawable/ic_lab">
-        <activity android:name=".BrowserActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".BrowserActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
