@@ -27,10 +27,9 @@ jobs:
         with:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
-      - name: Install Android SDK 37
+      - name: Install Android SDK 36
         run: |
-          sdkmanager --install 'platform-tools' 'platforms;android-37'
-          sdkmanager --list_installed
+          sdkmanager --install 'platforms;android-36'
       - name: Compile independent lab and unit tests
         run: bash ./gradlew -p watch8-lab testDebugUnitTest assembleDebug -PwatchAbi=${{ matrix.abi }} --no-daemon
       - name: Prepare debug APK
