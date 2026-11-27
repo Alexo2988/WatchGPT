@@ -1,0 +1,40 @@
+{
+  "manifest_version": 2,
+  "name": "Watch8 Lab Voice Bridge",
+  "version": "0.2.0",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "watch8-lab-voice@local",
+      "strict_min_version": "155.0"
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*"
+      ],
+      "js": [
+        "rtc.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false,
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://chatgpt.com/*"
+      ],
+      "js": [
+        "controls.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false,
+      "world": "ISOLATED"
+    }
+  ]
+}

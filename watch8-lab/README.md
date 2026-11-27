@@ -1,4 +1,4 @@
-# Watch8 Dots Lab 0.1.0
+# Watch8 Dots Lab 0.2.0
 
 Experimenteller Browser-Testclient für Samsung Galaxy Watch 8. Eigenständiges Modul im WatchGPT-Fork: kein ursprünglicher App-Quellcode, kein übernommenes Orb-Bild und kein Original-Updater im APK. Die unveränderte Upstream-App bleibt separat installierbar.
 
@@ -34,3 +34,13 @@ Für ARM64 stattdessen -PwatchAbi=arm64-v8a. APK: watch8-lab/build/outputs/apk/d
 - Kein appseitiger 20-Sekunden-Reset.
 
 Status: experimenteller Quellcode, weder erfolgreicher APK-Build noch Hardware-Kompatibilität vorab bestätigt. Voice-Orb, WebRTC-Statistik, native Dots-Telefonie und CSS-Optimierung sind noch nicht implementiert.
+
+## Version 0.2.0
+
+- Unabhängig gezeichnete native Kugel, Startbildschirm, Wischwechsel zwischen ChatGPT und Dot, Menü per langem Drücken.
+- ChatGPT: Antippen löst nach Mikrofonfreigabe genau eine eindeutig erkannte Voice-Schaltfläche auf der offiziellen Webseite aus. Bei fehlendem Control oder fehlendem User-Activation-Signal im sichtbaren Browser manuell starten.
+- Die Kugel meldet "WebRTC verbunden" ausschließlich, wenn eine Voice-End-Schaltfläche und ein beobachteter verbundener WebRTC-Peer gleichzeitig vorliegen. Dies bestätigt nicht, dass Audio tatsächlich übertragen wird. Keine erfundenen Audiopegel, keine automatischen Neustarts bei Timeout.
+- Dots: Antippen öffnet die offizielle Webseite. Kompakter Desktop-Modus als Standard, breiter Desktop- und Mobilmodus als Vergleich. Dots-Live-Telefonie nicht implementiert.
+- Diagnose: Browserinhalte vorhanden/nicht vorhanden, aggregierte JavaScript-Fehlerzahl und Viewportbreite; keine Chattexte, Cookies, Tokens oder vollständigen URLs in Logs. Ein leerer Textbereich ist lediglich ein Indiz, kein sicherer Beweis für einen JavaScript-Fehler.
+- Debug-APK: Bei abweichendem Signaturzertifikat gegenüber dem vorherigen CI-Build ist eine Neuinstallation erforderlich (lokales Browserprofil geht verloren).
+- Hardwaretest, Dots-Zugang und Sprachübertragung weiterhin ausstehend.

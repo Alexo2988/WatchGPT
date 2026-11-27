@@ -38,12 +38,12 @@ jobs:
           mkdir -p dist
           apk="$(find watch8-lab/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$apk"
-          cp "$apk" "dist/Watch8-Dots-Lab-0.1.0-${{ matrix.abi }}.apk"
+          cp "$apk" "dist/Watch8-Dots-Lab-0.2.0-${{ matrix.abi }}.apk"
           cp watch8-lab/THIRD_PARTY.md dist/
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Watch8-Dots-Lab-${{ matrix.abi }}
+          name: Watch8-Dots-Lab-0.2.0-${{ matrix.abi }}
           path: dist/
           retention-days: 7
           if-no-files-found: error
