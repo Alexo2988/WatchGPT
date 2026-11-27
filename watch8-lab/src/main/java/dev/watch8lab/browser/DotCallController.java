@@ -50,7 +50,19 @@ final class DotCallController {
     private DotCallController(Context c){
         app=c;
         // Same private preference file as previous BrowserActivity.getPreferences().
-        prefs=app.getSharedPreferences("BrowserActivity",Context.MODE_PRIVATE);
+        String name=BrowserActivity.class.getName();
+        String prefix=app.getPackageName()+".";
+        // Activity.getPreferences() uses its local class name, which can be fully qualified
+        // when applicationId differs from the Java namespace.
+        String localName=name.startsWith(prefix)?name.substring(prefix.length()):name;
+        prefs=app.getSharedPreferences(localName,Context.MODE_PRIVATE);
+        SharedPreferences previous=app.getSharedPreferences("BrowserActivity",Context.MODE_PRIVATE);
+        if(!prefs.contains("personalDotLink")&&previous.contains("personalDotLink")){
+            prefs.edit().putString("personalDotLink",previous.getString("personalDotLink",""))
+                .putBoolean("autoCall",previous.getBoolean("autoCall",true))
+                .putBoolean("desktop",previous.getBoolean("desktop",true))
+                .putBoolean("compact",previous.getBoolean("compact",false)).apply();
+        }
         dot=OriginPolicy.dotUrl(prefs.getString("personalDotLink",""));
         autoCall=prefs.getBoolean("autoCall",true);
         desktop=prefs.getBoolean("desktop",true);
@@ -77,6 +89,7 @@ final class DotCallController {
         if(view!=null&&view!=gecko)releaseView();
         ui=owner;view=gecko;
         if(session!=null){view.setSession(session);session.setActive(true);session.setFocused(true);send("inspect");}
+        else if(showWeb&&!opening)openSession();
         publish();
     }
     void setResumed(Ui owner,boolean value){
@@ -165,7 +178,8 @@ final class DotCallController {
         if(manualStart&&!targetReady()){state("ERROR","Persönlichen Dot im Browser öffnen");return;}
         if(!targetReady()||session==null){closeSession();destination=dotDestination();}
         setup=false;resumeAfterLogin=false;deferredStart=false;showWeb=manualStart;
-        token=++serial;pending=true;manual=manualStart;armed=false;requested=false;ending=false;sawOpen=false;
+        serial=Math.max(serial+1,SystemClock.elapsedRealtime());
+        token=serial;pending=true;manual=manualStart;armed=false;requested=false;ending=false;sawOpen=false;
         callStartedAt=0;missingEnd=0;
         state("CONNECTING",manual?"Anruf vorbereiten …":"Dot wird angerufen …");
         final long id=token;
