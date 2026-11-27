@@ -8,7 +8,7 @@ Originale ChatGPT-Webseite im sichtbaren GeckoView-Browser testen, ohne API-Key,
 
 ## Lokal bauen
 
-JDK 17 oder neuer, Android SDK 36 und Netzwerk für Gradle-Abhängigkeiten. Vom Repository-Root aus:
+JDK 17 oder neuer, Android SDK 37 und Netzwerk für Gradle-Abhängigkeiten. Vom Repository-Root aus:
 
     ./gradlew -p watch8-lab testDebugUnitTest assembleDebug -PwatchAbi=armeabi-v7a
 

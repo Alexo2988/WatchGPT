@@ -3,7 +3,7 @@ plugins {
 }
 android {
     namespace 'dev.watch8lab.browser'
-    compileSdk 36
+    compileSdk { version = release(37) { minorApiLevel = 0 } }
     defaultConfig {
         applicationId 'dev.watch8lab.browser'
         minSdk 30
