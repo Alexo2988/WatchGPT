@@ -14,6 +14,10 @@ android {
             abiFilters.addAll(providers.gradleProperty('watchAbi').getOrElse('armeabi-v7a,arm64-v8a').split(',') as List)
         }
     }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        dex { useLegacyPackaging = true }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
