@@ -20,3 +20,6 @@ bash ./gradlew -p watch8-samsung testDebugUnitTest assembleDebug
 
 ## 0.1.1 private provisioning
 An optional assets/personal-dot.txt contains a canonical personal Dot URL. It overrides preferences and enables automatic browser handoff on each fresh launch. Generic public builds contain no personal link. Personalized APKs are provisioned and signed locally, never committed to GitHub. Samsung Internet remains responsible for login and voice; after initial login redirects, reopen the launcher. New local signing key means an existing differently signed test app must be uninstalled before installation.
+
+## 0.1.2 manual-only browser handoff
+The launcher always starts on its own orb screen. No lifecycle callback, delayed runnable, saved link, or legacy autoOpen preference may launch Samsung Internet. Only explicit Dot öffnen/menu selection calls launchBrowser. The Activity is not finished on browser handoff, so returning to it does not automatically reopen Samsung Internet. The private provisioning asset remains supported. Browser operation and call controls remain Samsung Internet's responsibility.

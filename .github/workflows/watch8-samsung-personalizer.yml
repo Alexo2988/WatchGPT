@@ -23,6 +23,18 @@ jobs:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
       - run: sdkmanager --install 'platforms;android-36'
+      - name: Verify browser handoff is manual only
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path("watch8-samsung/src/main/java/dev/watch8lab/samsung/SamsungDotActivity.java").read_text()
+          for forbidden in ("autoPending", "scheduleAuto", "autoOpen", "onResume(", "onWindowFocusChanged(", "finish();"):
+              assert forbidden not in s, forbidden
+          assert s.count("launchBrowser();") == 1
+          assert "open.setOnClickListener(v->launchBrowser());" in s
+          assert s.count("startActivity(intent)") == 1
+          print("Manual-only handoff regression passed")
+          PY
       - name: Build and unit-test generic unsigned template
         run: bash ./gradlew -p watch8-samsung testDebugUnitTest assembleRelease --no-daemon
       - name: Prepare local provisioning kit
@@ -30,14 +42,14 @@ jobs:
           mkdir -p dist
           apk="$(find watch8-samsung/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$apk"
-          cp "$apk" dist/Watch8-Dots-Samsung-0.1.1-template.apk
+          cp "$apk" dist/Watch8-Dots-Samsung-0.1.2-template.apk
           signer="$(find "$ANDROID_HOME/build-tools" -type f -path '*/lib/apksigner.jar' | sort -V | tail -1)"
           test -n "$signer"
           cp "$signer" dist/apksigner.jar
           (cd dist && sha256sum *.apk *.jar > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Watch8-Dots-Samsung-0.1.1-personalization-kit
+          name: Watch8-Dots-Samsung-0.1.2-personalization-kit
           path: dist/
           retention-days: 7
           if-no-files-found: error
