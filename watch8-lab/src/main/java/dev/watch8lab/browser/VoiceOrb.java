@@ -52,6 +52,7 @@ final class VoiceOrb extends View {
             p.setStrokeCap(Paint.Cap.BUTT);
         }
         p.setStyle(Paint.Style.FILL);
-        if(isShown())postInvalidateDelayed(active||waiting?33:70);
+        // Lower render pressure while Gecko is loading; keep the same visual palette.
+        if(isShown())postInvalidateDelayed(active?50:waiting?100:125);
     }
 }

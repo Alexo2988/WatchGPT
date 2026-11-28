@@ -144,7 +144,9 @@ public final class BrowserActivity extends Activity implements DotCallController
         }else if(widgetPending){
             widgetPending=false;firstLaunch=false;
             if(controller.busy())controller.showOrb();else requestStart(false);
-        }else if(firstLaunch&&!initialScheduled){
+        }else if(!firstLaunch){
+            controller.prepare();
+        }else if(!initialScheduled){
             initialScheduled=true;
             root.postDelayed(()->{
                 initialScheduled=false;
@@ -226,7 +228,8 @@ public final class BrowserActivity extends Activity implements DotCallController
             m.getMenu().add(0,12,11,"Mobile Website").setEnabled(idle);
         }
         m.getMenu().add(0,14,12,"Startdiagnose");
-        m.getMenu().add(0,13,13,"Watch Gecko · 0.7.0").setEnabled(false);
+        m.getMenu().add(0,15,13,"Anrufzeiten");
+        m.getMenu().add(0,13,14,"Watch Gecko Fast · 0.8.0").setEnabled(false);
         m.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
                 case 1:controller.login(controller.autoCall());return true;
@@ -241,6 +244,7 @@ public final class BrowserActivity extends Activity implements DotCallController
                 case 11:controller.browserMode(true,true);return true;
                 case 12:controller.browserMode(false,true);return true;
                 case 14:new AlertDialog.Builder(this).setTitle("Startdiagnose").setMessage(recovery.summary(previousCrash)).setPositiveButton("OK",null).show();return true;
+                case 15:new AlertDialog.Builder(this).setTitle("Letzte Anrufzeiten").setMessage(controller.timingSummary()).setPositiveButton("OK",null).show();return true;
                 default:return false;
             }
         });m.show();

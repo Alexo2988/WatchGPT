@@ -1,10 +1,9 @@
-name: Watch8 Dots Gecko and Samsung APKs
+name: Watch8 Dots Gecko Fast APKs
 on:
   push:
     branches: [watch8-dots-lab]
     paths:
       - 'watch8-lab/**'
-      - 'watch8-samsung/**'
       - '.github/workflows/watch8-lab.yml'
   workflow_dispatch:
 permissions:
@@ -20,13 +19,10 @@ jobs:
         include:
           - module: watch8-lab
             abi: armeabi-v7a
-            name: Watch8-Dots-Gecko-0.7.0-armeabi-v7a
+            name: Watch8-Dots-Gecko-0.8.0-armeabi-v7a
           - module: watch8-lab
             abi: arm64-v8a
-            name: Watch8-Dots-Gecko-0.7.0-arm64-v8a
-          - module: watch8-samsung
-            abi: universal
-            name: Watch8-Dots-Samsung-0.1.0
+            name: Watch8-Dots-Gecko-0.8.0-arm64-v8a
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -69,21 +65,19 @@ jobs:
         with:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
-      - name: Build both emulator APKs
+      - name: Build Gecko emulator APK
         run: |
           bash ./gradlew -p watch8-lab assembleDebug -PwatchAbi=x86_64 -PcompactApk=true --no-daemon
-          bash ./gradlew -p watch8-samsung assembleDebug --no-daemon
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Verify startup on Wear OS emulator
+      - name: Verify native startup on Android 15 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 36
-          target: android-wear
+          api-level: 35
+          target: google_apis
           arch: x86_64
-          profile: wearos_small_round
           disable-animations: true
           script: bash watch8-lab/startup-smoke.sh
