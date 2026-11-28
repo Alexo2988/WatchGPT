@@ -36,6 +36,14 @@ final class DotCallController {
     private final SharedPreferences prefs;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private GeckoRuntime runtime;
+    private WebExtension installedExtension;
+    private WebExtension.Port filterPort;
+    private boolean lean,filterWaiting,filterActive;
+    private int blockedImages,blockedFonts,filterRevision;
+    private String previousTrace="";
+    private final CallOnlyTrace trace=new CallOnlyTrace();
+    private long missingSince;
+    private final Runnable expireWarm=()->{if(!busy()&&!showWeb&&!setup){closeSession();state("IDLE",idleText());}};
     private GeckoSession session;
     private GeckoView view;
     private Ui ui;
@@ -66,6 +74,7 @@ final class DotCallController {
         }
         dot=OriginPolicy.dotUrl(prefs.getString("personalDotLink",""));
         autoCall=prefs.getBoolean("autoCall",true);
+        lean=prefs.getBoolean("callOnly",true);
         desktop=prefs.getBoolean("desktop",true);
         compact=prefs.getBoolean("compact",true);
         destination=dotDestination();text=idleText();
@@ -75,6 +84,9 @@ final class DotCallController {
     String currentDot(){return OriginPolicy.dotUrl(current);}
     boolean busy(){return token!=0;}
     boolean autoCall(){return autoCall;}
+    boolean callOnly(){return lean;}
+    String timingSummary(){return previousTrace.isEmpty()||busy()?currentTrace():previousTrace+"\n\nAktuell:\n"+currentTrace();}
+    private String currentTrace(){return trace.summary()+"\nFilter: "+(filterActive?"aktiv":lean?"nicht aktiv":"Vollmodus")+"\nBilder blockiert: "+blockedImages+"\nSchriften blockiert: "+blockedFonts;}
     boolean browserVisible(){return showWeb;}
     long activeToken(){return token;}
     long callStartedAt(){return callStartedAt;}
@@ -85,10 +97,93 @@ final class DotCallController {
     private boolean targetReady(){return OriginPolicy.sameDot(current,dot);}
     private boolean micGranted(){return app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;}
     private boolean visible(){return ui!=null;}
+    void markEntry(){if(!busy()&&session==null&&!opening)trace.begin(SystemClock.elapsedRealtime());}
+    private void mark(String name){trace.mark(name,SystemClock.elapsedRealtime());}
+    private boolean freshReady(){return targetReady()&&ready&&port!=null&&SystemClock.elapsedRealtime()-snapshotAt<5000;}
+    private boolean reusable(){
+        return CallOnlyPolicy.reuse(opening,session!=null,OriginPolicy.sameDot(destination,dot),targetReady(),
+                current.isEmpty()||"about:blank".equals(current),loaded);
+    }
+    void prepare(){
+        if(!visible()||!resumed||busy()||setup||showWeb||dot.isEmpty())return;
+        handler.removeCallbacks(expireWarm);
+        if(!reusable()){
+            closeSession();destination=dotDestination();trace.ensure(SystemClock.elapsedRealtime());
+            state("WARMING","Dot wird geladen …");openSession();
+        }else if(freshReady())state("READY","Dot bereit");
+        else {state("WARMING","Dot wird geladen …");send("inspect");}
+        if(session!=null||opening)handler.postDelayed(expireWarm,120000);
+    }
+    void toggleCallOnly(){
+        if(busy())return;
+        lean=!lean;prefs.edit().putBoolean("callOnly",lean).apply();
+        closeSession();destination=dotDestination();showWeb=false;setup=false;
+        trace.begin(SystemClock.elapsedRealtime());
+        state("IDLE",lean?"Call-Only aktiv":"Vollmodus aktiv");
+        prepare();
+    }
+    private void filterConfig(boolean enabled){
+        if(filterPort==null)return;
+        try{
+            JSONObject config=new JSONObject().put("kind","configure").put("revision",filterRevision)
+                .put("enabled",enabled).put("dotPath",enabled&&!dot.isEmpty()?URI.create(dot).getRawPath():"");
+            filterPort.postMessage(config);
+        }catch(Exception ignored){}
+    }
+    private void disableFilter(){
+        filterWaiting=false;filterActive=false;filterRevision++;filterConfig(false);
+    }
+    private void connectFilter(WebExtension ext){
+        ext.setMessageDelegate(new WebExtension.MessageDelegate(){
+            @Override public void onConnect(WebExtension.Port connected){
+                if(connected.sender.session!=null){connected.disconnect();return;}
+                filterPort=connected;
+                connected.setDelegate(new WebExtension.PortDelegate(){
+                    @Override public void onPortMessage(Object msg,WebExtension.Port source){
+                        if(source!=filterPort||!(msg instanceof JSONObject))return;
+                        JSONObject data=(JSONObject)msg;
+                        String kind=data.optString("kind");
+                        if(data.optInt("revision",-1)!=filterRevision)return;
+                        if("configured".equals(kind)&&filterWaiting){
+                            filterActive=data.optBoolean("enabled")&&data.optBoolean("registered");
+                            mark("Filter");continueLoad(generation);
+                        }else if("counts".equals(kind)){
+                            blockedImages=Math.max(0,data.optInt("images"));
+                            blockedFonts=Math.max(0,data.optInt("fonts"));
+                        }
+                    }
+                    @Override public void onDisconnect(WebExtension.Port source){
+                        if(source==filterPort){filterPort=null;filterActive=false;}
+                    }
+                });
+                filterConfig(filterWaiting);
+            }
+        },"watch8CallOnly");
+    }
+    private void loadPrepared(){
+        if(session==null)return;
+        filterActive=false;blockedImages=0;blockedFonts=0;filterRevision++;
+        if(!CallOnlyPolicy.filter(lean,showWeb,setup,OriginPolicy.sameDot(destination,dot))){
+            filterWaiting=false;filterConfig(false);continueLoad(generation);return;
+        }
+        // Wait at most 650ms for activation. If absent or failed, load the unfiltered page.
+        filterWaiting=true;final int attempt=generation;filterConfig(true);
+        handler.postDelayed(()->{
+            if(attempt==generation&&filterWaiting){
+                disableFilter();continueLoad(attempt);
+            }
+        },650);
+    }
+    private void continueLoad(int attempt){
+        if(attempt!=generation||session==null||!opening)return;
+        filterWaiting=false;opening=false;mark("Navigation");
+        try{session.loadUri(destination);new StartupRecovery(app).stage("gecko-loaded");}
+        catch(RuntimeException|LinkageError e){abort("Browserstart fehlgeschlagen · ⋮");}
+    }
 
     void attach(Ui owner,GeckoView gecko){
         if(view!=null&&view!=gecko)releaseView();
-        ui=owner;view=gecko;
+        ui=owner;view=gecko;handler.removeCallbacks(expireWarm);
         if(session!=null){
             try{if(view==null)view=owner.browserView();view.setSession(session);session.setActive(true);session.setFocused(true);send("inspect");}
             catch(RuntimeException|LinkageError failure){abort("Browser-Oberfläche konnte nicht starten");}
@@ -113,7 +208,8 @@ final class DotCallController {
                 handler.postDelayed(()->{if(ui==null&&session==keep&&matches(id))keep.setActive(true);},150);
             }
         }
-        if(!busy()&&opening){generation++;opening=false;}
+        if(!busy()&&opening)closeSession();
+        if(!busy()&&!showWeb&&!setup&&session!=null){snapshotAt=0;ready=false;handler.removeCallbacks(expireWarm);handler.postDelayed(expireWarm,30000);}
     }
     private void releaseView(){
         GeckoView old=view;view=null;
@@ -133,11 +229,12 @@ final class DotCallController {
         if(busy()){showOrb();return;}
         if(dot.isEmpty()){login(call);return;}
         if(call&&ui!=null)ui.requestStart(false);
-        else if(session==null){destination=dotDestination();openSession();}
+        else prepare();
     }
     void showOrb(){showWeb=false;publish();}
     void showBrowser(){
         showWeb=true;
+        if(!busy()&&(filterActive||filterWaiting)){closeSession();destination=dotDestination();}
         if(session==null&&!opening){destination=dotDestination();openSession();}
         publish();
     }
@@ -158,6 +255,7 @@ final class DotCallController {
         closeSession();remember(valid);setup=false;authSeen=false;redirected=false;resumeAfterLogin=false;deferredStart=false;
         destination=dotDestination();showWeb=false;state("IDLE",idleText());report("Dot-Link lokal gespeichert");
         if(autoCall&&ui!=null&&resumed)ui.requestStart(false);
+        else prepare();
         return true;
     }
     void browserMode(boolean d,boolean c){
@@ -169,7 +267,7 @@ final class DotCallController {
     void backFromWeb(){
         if(busy()){showOrb();return;}
         setup=false;resumeAfterLogin=false;deferredStart=false;authSeen=false;redirected=false;
-        showWeb=false;state("IDLE",idleText());
+        showWeb=false;state("IDLE",idleText());prepare();
     }
     void permissionDenied(String why){if(!busy())state("ERROR",why);}
 
@@ -179,21 +277,27 @@ final class DotCallController {
         if(dot.isEmpty()){login(true);return;}
         if(!micGranted()||!DotCallService.canNotify(app)){state("ERROR","Mikrofon und Benachrichtigungen erlauben");return;}
         if(manualStart&&!targetReady()){state("ERROR","Persönlichen Dot im Browser öffnen");return;}
-        if(!targetReady()||session==null){closeSession();destination=dotDestination();}
+        boolean reuse=reusable();
+        if(!reuse){closeSession();destination=dotDestination();}
+        else if(targetReady())destination=dotDestination();
+        handler.removeCallbacks(expireWarm);
+        trace.call(SystemClock.elapsedRealtime(),reuse?(freshReady()?"bereit":"lädt"):"kalt");
+        if(freshReady())mark("Anruftaste");
         setup=false;resumeAfterLogin=false;deferredStart=false;showWeb=manualStart;
         serial=Math.max(serial+1,SystemClock.elapsedRealtime());
         token=serial;pending=true;manual=manualStart;armed=false;requested=false;ending=false;sawOpen=false;
-        callStartedAt=0;missingEnd=0;
-        state("CONNECTING",manual?"Anruf vorbereiten …":"Dot wird angerufen …");
+        callStartedAt=0;missingEnd=0;missingSince=0;
+        state("CONNECTING",manual?"Anruf vorbereiten …":freshReady()?"Dot wird angerufen …":"Browser / Dot startet …");
         final long id=token;
         try{app.startForegroundService(new Intent(app,DotCallService.class).setAction(DotCallService.START).putExtra(DotCallService.TOKEN,id));}
         catch(RuntimeException e){abort("Anrufdienst konnte nicht starten");return;}
-        if(session==null)openSession();
+        if(session==null&&!opening)openSession();else if(!opening)send("inspect");
         handler.postDelayed(()->{if(matches(id)&&pending)abort("Anruftaste nicht gefunden · ⋮");},45000);
     }
     void serviceReady(DotCallService owner,long id){
         if(!matches(id))return;
-        service=owner;publish();tryStart();
+        service=owner;mark("Dienst");publish();tryStart();
+        if(pending&&!manual)send("inspect");
     }
     void serviceFailed(long id){if(matches(id))abort("Anrufdienst nicht verfügbar");}
     void serviceDestroyed(DotCallService owner,long id){
@@ -202,12 +306,12 @@ final class DotCallController {
     }
     private void tryStart(){
         if(!busy()||service==null||!pending||ending||!targetReady()||!micGranted())return;
-        if(!manual&&(!ready||port==null||SystemClock.elapsedRealtime()-snapshotAt>5000))return;
+        if(!manual&&!freshReady())return;
         pending=false;armed=true;requested=!manual;
         if(session!=null){session.setActive(true);session.setFocused(visible());}
         long id=token;
         if(manual){state("CONNECTING","Anruf im Browser starten");report("Mikrofon für Dot freigegeben");}
-        else {state("CONNECTING","Dot wird angerufen …");send("dotStart");}
+        else {mark("Anrufbefehl");state("CONNECTING","Dot wird angerufen …");send("dotStart");}
         handler.postDelayed(()->{if(matches(id)&&!sawOpen&&!ending)abort("Anruf nicht bestätigt · ⋮");},manual?90000:45000);
     }
     void hangUp(long id){if(matches(id))hangUp();}
@@ -221,12 +325,16 @@ final class DotCallController {
     private void abort(String why){finish("ERROR",why);}
     private void finish(String p,String message){
         boolean hadCall=busy();
+        if(hadCall)previousTrace=currentTrace();
         token=0;service=null;pending=false;manual=false;armed=false;requested=false;ending=false;sawOpen=false;missingEnd=0;callStartedAt=0;
         closeSession();destination=dotDestination();showWeb=false;
         if(hadCall)app.stopService(new Intent(app,DotCallService.class));
         state(p,message);report(p.equals("ERROR")?message:"Anruf beendet");
+        if(hadCall)Log.i(TAG,previousTrace.replace('\n',' '));
+        if(hadCall&&p.equals("IDLE")&&visible()&&resumed)handler.post(()->{if(!busy()){trace.begin(SystemClock.elapsedRealtime());prepare();}});
     }
     private void closeSession(){
+        handler.removeCallbacks(expireWarm);disableFilter();
         generation++;opening=false;ready=false;openControl=false;loaded=false;snapshotAt=0;blanks=0;
         port=null;GeckoSession old=session;session=null;current="";
         if(old!=null){
@@ -238,6 +346,7 @@ final class DotCallController {
         boolean resume=resumeAfterLogin||busy();boolean wasCall=busy();boolean hadCapture=armed;
         if(wasCall){token=0;service=null;armed=false;pending=false;requested=false;ending=false;sawOpen=false;manual=false;callStartedAt=0;
             app.stopService(new Intent(app,DotCallService.class));}
+        handler.removeCallbacks(expireWarm);disableFilter();
         setup=true;resumeAfterLogin=resume;authSeen=!OriginPolicy.chatPage(location);redirected=false;showWeb=true;
         if(hadCapture||!visible()){
             closeSession();destination=LOGIN;
@@ -256,11 +365,20 @@ final class DotCallController {
         opening=true;final int attempt=++generation;
         try{
             new StartupRecovery(app).stage("gecko-runtime");
-            if(runtime==null)runtime=GeckoRuntime.create(app,new GeckoRuntimeSettings.Builder().javaScriptEnabled(true)
-                .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_LIGHT).remoteDebuggingEnabled(false).consoleOutput(false).build());
-            runtime.getWebExtensionController().ensureBuiltIn("resource://android/assets/labvoice/",EXT)
+            mark("Runtime Start");
+            if(runtime==null){
+                runtime=GeckoRuntime.create(app,new GeckoRuntimeSettings.Builder().javaScriptEnabled(true)
+                    .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_LIGHT).remoteDebuggingEnabled(false).consoleOutput(false).build());
+                try{runtime.warmUp();mark("Warm-up angefordert");}catch(RuntimeException|LinkageError ignored){}
+            }
+            mark("Runtime erstellt");
+            try{new GeckoWebExecutor(runtime).speculativeConnect("https://chatgpt.com/");mark("Preconnect angefordert");}
+            catch(RuntimeException|LinkageError ignored){}
+            if(installedExtension!=null){mark("Erweiterung");createSession(installedExtension);}
+            else runtime.getWebExtensionController().ensureBuiltIn("resource://android/assets/labvoice/",EXT)
                 .accept(ext->handler.post(()->{
-                    if(attempt!=generation)return;opening=false;createSession(ext);
+                    if(installedExtension==null){installedExtension=ext;connectFilter(ext);}
+                    if(attempt!=generation)return;mark("Erweiterung");createSession(installedExtension);
                 }),error->handler.post(()->{if(attempt==generation){opening=false;abort("Browser-Erweiterung nicht verfügbar");}}));
         }catch(RuntimeException|LinkageError e){opening=false;Log.e(TAG,"Gecko start failed: "+e.getClass().getSimpleName());abort("Browserstart fehlgeschlagen · ⋮");}
     }
@@ -281,16 +399,16 @@ final class DotCallController {
             });
             created.setProgressDelegate(new GeckoSession.ProgressDelegate(){
                 @Override public void onPageStart(GeckoSession source,String url){
-                    if(source==session){loaded=false;blanks=0;ready=false;openControl=false;snapshotAt=0;report("Lade Seite");}
+                    if(source==session){loaded=false;blanks=0;ready=false;openControl=false;snapshotAt=0;mark("Seitenstart");report("Lade Seite");}
                 }
                 @Override public void onPageStop(GeckoSession source,boolean success){
-                    if(source!=session)return;loaded=success;report(success?"Dokument geladen":"Ladevorgang abgebrochen");
+                    if(source!=session)return;loaded=success;mark("Seitenende");report(success?"Dokument geladen":"Ladevorgang abgebrochen");
                 }
             });
             created.getWebExtensionController().setMessageDelegate(ext,new WebExtension.MessageDelegate(){
                 @Override public void onConnect(WebExtension.Port connected){
                     if(created!=session||!valid(connected)){connected.disconnect();return;}
-                    port=connected;
+                    port=connected;mark("JS-Bridge");
                     connected.setDelegate(new WebExtension.PortDelegate(){
                         @Override public void onPortMessage(Object msg,WebExtension.Port source){
                             if(source==port&&valid(source)&&msg instanceof JSONObject)accept((JSONObject)msg);
@@ -302,10 +420,9 @@ final class DotCallController {
                     });send("inspect");
                 }
             },"watch8LabVoice");
-            created.open(runtime);
+            created.open(runtime);mark("Session angefordert");
             if(view!=null)view.setSession(created);
-            created.setActive(true);created.setFocused(visible());created.loadUri(destination);
-            new StartupRecovery(app).stage("gecko-loaded");
+            created.setActive(true);created.setFocused(visible());loadPrepared();
         }catch(RuntimeException|LinkageError e){Log.e(TAG,"Session start failed: "+e.getClass().getSimpleName());abort("Browserstart fehlgeschlagen · ⋮");}
     }
     private boolean valid(WebExtension.Port p){return p.sender.session==session&&p.sender.isTopLevel()&&OriginPolicy.chatPage(p.sender.url);}
@@ -323,13 +440,15 @@ final class DotCallController {
         }
         ready=targetReady()&&msg.optBoolean("dotReady");
         openControl=targetReady()&&msg.optBoolean("dotOpen");
+        if(ready)mark("Anruftaste");
         if(msg.optBoolean("login")&&!ready&&!openControl&&!armed){needLogin(current);return;}
         if(setup&&ready){
             boolean call=resumeAfterLogin;
             setup=false;authSeen=false;redirected=false;resumeAfterLogin=false;
-            showWeb=false;state("IDLE",idleText());deferredStart=call;consumeDeferred();
+            showWeb=false;state("READY","Dot bereit");deferredStart=call;consumeDeferred();
         }
         if(ending){if(!openControl)finish("IDLE",idleText());return;}
+        if(!busy()&&!setup&&!showWeb&&visible()&&ready&&!"READY".equals(phase))state("READY","Dot bereit");
         tryStart();
         if(msg.optBoolean("ready")&&loaded){
             if(!msg.optBoolean("content"))blanks++;else blanks=0;
@@ -340,14 +459,17 @@ final class DotCallController {
         String result=msg.optString("result");
         if("CONTROL_MISSING".equals(result)||"WRONG_PAGE".equals(result)){abort("Anruftaste nicht erkannt · ⋮");return;}
         if(openControl){
-            sawOpen=true;requested=true;missingEnd=0;
+            sawOpen=true;requested=true;missingEnd=0;missingSince=0;mark("Anruf sichtbar");
             if(callStartedAt==0)callStartedAt=System.currentTimeMillis();
             if(manual){manual=false;showWeb=false;}
-        }else if(sawOpen&&ready&&++missingEnd>=2){finish("IDLE",idleText());return;}
+        }else if(sawOpen&&ready){
+            if(missingEnd++==0)missingSince=snapshotAt;
+            if(missingEnd>=2&&snapshotAt-missingSince>=700){finish("IDLE",idleText());return;}
+        }else {missingEnd=0;missingSince=0;}
         if(openControl&&msg.optBoolean("connected")){
-            state("CONNECTED","Verbunden");report("WebRTC verbunden");
+            mark("WebRTC");state("CONNECTED","Verbunden");report("WebRTC verbunden");
         }else if(openControl&&msg.optBoolean("dotTimer")&&!msg.optBoolean("failed")){
-            state("CONNECTED","Anruf läuft");report("Anruftimer aktiv – Audio unbestätigt");
+            mark("Timer");state("CONNECTED","Anruf läuft");report("Anruftimer aktiv – Audio unbestätigt");
         }else if(msg.optBoolean("failed")){
             state("ERROR","Verbindung gestört");report("WebRTC fehlgeschlagen");
         }else if(openControl){
