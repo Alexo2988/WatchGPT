@@ -126,11 +126,13 @@ def can_start(status):
 
 async def terminate(p):
     if p and p.returncode is None:
-        p.terminate()
+        with contextlib.suppress(ProcessLookupError):
+            p.terminate()
         try:
             await asyncio.wait_for(p.wait(),3)
         except asyncio.TimeoutError:
-            p.kill()
+            with contextlib.suppress(ProcessLookupError):
+                p.kill()
             await p.wait()
 
 class PrivateAudio:
@@ -159,9 +161,10 @@ class PrivateAudio:
             "set-default-sink "+SINK_OUT+"\nset-default-source "+SOURCE+"\n")
         conf.chmod(0o600)
         # Keep browser/audio under the non-root desktop user and no TCP Pulse socket.
-        self.pulse=await asyncio.create_subprocess_exec("pulseaudio","-n","-F",str(conf),
-            "--daemonize=no","--use-pid-file=no","--exit-idle-time=-1","--log-target=stderr",
-            env=env,stdout=asyncio.subprocess.DEVNULL,stderr=asyncio.subprocess.DEVNULL)
+        with (run/"pulse.log").open("w") as log:
+            self.pulse=await asyncio.create_subprocess_exec("pulseaudio","-n","-F",str(conf),
+                "--daemonize=no","--use-pid-file=no","--exit-idle-time=-1","--log-target=stderr",
+                env=env,stdout=asyncio.subprocess.DEVNULL,stderr=log)
         self.env=env
         for _ in range(50):
             if self.pulse.returncode is not None:
@@ -228,23 +231,24 @@ class Relay:
             finally:
                 with contextlib.suppress(Exception):
                     await self.context.clear_permissions()
-                if self.page and not self.page.is_closed():
-                    with contextlib.suppress(Exception):
-                        await asyncio.wait_for(self.page.close(),5)
-                if self.page and not self.page.is_closed():
-                    # Fail closed: terminate the entire browser rather than leave a call alive.
-                    await self.context.close()
-                    return
+                old=self.page
+                # Preserve the browser process by opening its replacement before closing its last tab.
                 self.page=await self.context.new_page()
+                if old and not old.is_closed():
+                    with contextlib.suppress(Exception):
+                        await asyncio.wait_for(old.close(),5)
+                if old and not old.is_closed():
+                    await self.context.close()
+                    raise RuntimeError("Call document could not be closed")
                 await self.open_dot()
 
 async def serve(c,port):
     from aiohttp import web,WSMsgType
     from playwright.async_api import async_playwright
     audio=PrivateAudio()
-    await audio.open()
     runner=None
     try:
+        await audio.open()
         async with async_playwright() as pw:
             relay=Relay(c,audio)
             await relay.open(pw)
@@ -289,7 +293,10 @@ async def serve(c,port):
                         await state("error","dot_not_ready")
                         return ws
                     await state("connecting")
+                    # Abort if the client disconnected during the browser readiness check.
+                    if ws.closed:return ws
                     up,down=await relay.audio.streams()
+                    up.stdin.transport.set_write_buffer_limits(high=FRAME*8,low=FRAME*2)
                     attempted=True
                     await relay.context.grant_permissions(["microphone"],origin="https://chatgpt.com")
                     if not (await relay.controls("start")).get("clicked"):

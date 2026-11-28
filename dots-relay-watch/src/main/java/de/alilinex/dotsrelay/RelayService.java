@@ -44,6 +44,7 @@ public final class RelayService extends Service {
     private volatile boolean running,media;
     private volatile int generation;
     private boolean foreground;
+    private PowerManager.WakeLock wake;
     private AudioRecord record;
     private AudioTrack track;
     private AcousticEchoCanceler aec;
@@ -71,6 +72,9 @@ public final class RelayService extends Service {
             PairStore.Config config=PairStore.load(this);
             if(config==null){finish("ERROR","Zuerst koppeln");return START_NOT_STICKY;}
             running=true;final int g=++generation;
+            PowerManager power=getSystemService(PowerManager.class);
+            wake=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"DotsRelay:ActiveCall");
+            wake.setReferenceCounted(false);wake.acquire(7_500_000L);
             Request req=new Request.Builder().url(config.base+"/v1/call")
                 .header("Authorization","Bearer "+config.token).build();
             socket=client.newWebSocket(req,new WebSocketListener(){
@@ -194,6 +198,9 @@ public final class RelayService extends Service {
         if(record!=null){try{record.stop();}catch(RuntimeException ignored){}}
         if(track!=null){try{track.pause();track.flush();track.stop();}catch(RuntimeException ignored){}}
         if(capture!=null)capture.interrupt();if(playback!=null)playback.interrupt();
+        for(Thread t:new Thread[]{capture,playback})if(t!=null){
+            try{t.join(200);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
+        }
         if(aec!=null){aec.release();aec=null;}if(ns!=null){ns.release();ns=null;}
         if(record!=null){record.release();record=null;}if(track!=null){track.release();track=null;}
         capture=null;playback=null;
@@ -207,6 +214,7 @@ public final class RelayService extends Service {
         WebSocket w=socket;socket=null;
         try{closeAudio();}catch(RuntimeException ignored){}
         if(w!=null){try{w.send("end");w.close(1000,null);}catch(RuntimeException ignored){}main.postDelayed(w::cancel,2000);}
+        if(wake!=null){try{if(wake.isHeld())wake.release();}catch(RuntimeException ignored){}wake=null;}
         snapshot=new Snapshot(p,text,false);
         if(foreground){stopForeground(STOP_FOREGROUND_REMOVE);foreground=false;}
         stopSelf();
