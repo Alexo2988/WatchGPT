@@ -218,7 +218,8 @@ final class DotCallController {
         if(!micGranted()||!DotCallService.canNotify(app)){state("ERROR","Mikrofon und Benachrichtigungen erlauben");return;}
         if(manualStart&&!targetReady()){state("ERROR","Persönlichen Dot im Browser öffnen");return;}
         // A tap during warm-up must not discard the still-loading Dot page.
-        boolean reuse=reusableLoad();boolean hot=freshReady();
+        boolean reuse=reusableLoad();boolean hot=reuse&&freshReady();
+        if(reuse&&targetReady())destination=dotDestination();
         if(!reuse){closeSession();destination=dotDestination();prepareAt=SystemClock.elapsedRealtime();preparedAt=0;}
         handler.removeCallbacks(expireWarm);
         timing.begin(SystemClock.elapsedRealtime(),hot?"Bereit":reuse?"Vorladen läuft":"Kaltstart");

@@ -4,9 +4,9 @@ package dev.watch8lab.browser;
 final class FastCallPolicy {
     static boolean reuse(boolean opening,boolean session,boolean intendedTarget,
                          boolean onTarget,boolean unresolvedLocation,boolean loaded){
+        if(session&&onTarget)return true;
         if(!intendedTarget)return false;
-        if(opening)return true;
-        return session&&(onTarget||(!loaded&&unresolvedLocation));
+        return opening||(session&&!loaded&&unresolvedLocation);
     }
     private FastCallPolicy(){}
 }

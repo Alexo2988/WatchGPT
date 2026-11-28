@@ -6,6 +6,8 @@ public class FastCallPolicyTest {
         assertTrue(FastCallPolicy.reuse(true,false,true,false,true,false));
         assertTrue(FastCallPolicy.reuse(false,true,true,true,false,false));
         assertTrue(FastCallPolicy.reuse(false,true,true,true,false,true));
+        // A manually reached exact Dot is safe to reuse, even if the original navigation was login.
+        assertTrue(FastCallPolicy.reuse(false,true,false,true,false,true));
         assertTrue(FastCallPolicy.reuse(false,true,true,false,true,false));
     }
     @Test public void rejectsWrongOrFinishedUnresolvedPage(){
@@ -13,7 +15,7 @@ public class FastCallPolicyTest {
         assertFalse(FastCallPolicy.reuse(false,true,true,false,false,true));
         assertFalse(FastCallPolicy.reuse(false,true,true,false,true,true));
         assertFalse(FastCallPolicy.reuse(false,false,true,false,true,false));
-        assertFalse(FastCallPolicy.reuse(false,true,false,true,false,true));
+
     }
     @Test public void timestampsAreMonotonicAndFirstSignalWins(){
         FastCallMetrics t=new FastCallMetrics();
