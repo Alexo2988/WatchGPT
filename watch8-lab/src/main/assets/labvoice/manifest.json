@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
-  "name": "Watch8 Lab Voice Bridge",
-  "version": "0.4.0",
+  "name": "Watch8 Call-Only Bridge",
+  "version": "0.4.1",
   "browser_specific_settings": {
     "gecko": {
       "id": "watch8-lab-voice@local",
@@ -11,7 +11,12 @@
   "permissions": [
     "nativeMessaging",
     "nativeMessagingFromContent",
-    "geckoViewAddons"
+    "geckoViewAddons",
+    "webRequest",
+    "webRequestBlocking",
+    "https://chatgpt.com/*",
+    "https://*.oaistatic.com/*",
+    "https://*.oaiusercontent.com/*"
   ],
   "content_scripts": [
     {
@@ -36,5 +41,10 @@
       "all_frames": false,
       "world": "ISOLATED"
     }
-  ]
+  ],
+  "background": {
+    "scripts": [
+      "call-only.js"
+    ]
+  }
 }

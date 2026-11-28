@@ -13,8 +13,8 @@
     return r.width>0 && r.height>0 && s.display!=="none" && s.visibility!=="hidden";
   };
   const buttons = labels => [...document.querySelectorAll("button,[role=button],a")]
-    .filter(b => visible(b) && !b.disabled && b.getAttribute("aria-disabled")!=="true" &&
-      labels.has(norm(b.getAttribute("aria-label") || b.getAttribute("title") || b.textContent)));
+    .filter(b => !b.disabled && b.getAttribute("aria-disabled")!=="true" &&
+      labels.has(norm(b.getAttribute("aria-label") || b.getAttribute("title") || b.textContent)) && visible(b));
   // Detect a changing elapsed timer close to the unique hang-up control.
   // This is a UI signal, not proof of successful audio transport.
   let lastSeconds=-1, timerAdvancedAt=0, timerScope=null;
@@ -34,25 +34,47 @@
     lastSeconds=seconds;
     return timerAdvancedAt>0 && Date.now()-timerAdvancedAt<3500;
   };
-  let port=null, rtc={}, observedAt=0, stopped=false;
+  let port=null, rtc={}, observedAt=0, stopped=false, observer=null, queued=null, signature="";
   addEventListener("message",e => {
     if(e.source!==window || e.origin!==location.origin || !e.data || e.data.marker!=="watch8-lab-rtc-v1")return;
     rtc={available:e.data.available===true,connected:e.data.connected===true,connecting:e.data.connecting===true,failed:e.data.failed===true,errors:Math.max(0,Math.min(999,Number(e.data.errors)||0))};
     observedAt=Date.now();
   });
   const snapshot = (result="") => {
-    let count=0;
-    try { count=document.body && document.body.innerText.trim().length>0 ? 1:0; }catch(_){}
     const fresh=Date.now()-observedAt<3500;
-    const dot=isDot(), dotStart=dot?buttons(DOT_START):[], dotEnd=dot?buttons(DOT_END):[];
+    const dot=isDot(),dotStart=[],dotEnd=[],login=[];
+    for(const b of document.querySelectorAll("button,[role=button],a")){
+      if(b.disabled||b.getAttribute("aria-disabled")==="true")continue;
+      const label=norm(b.getAttribute("aria-label")||b.getAttribute("title")||b.textContent);
+      const target=dot&&DOT_START.has(label)?dotStart:dot&&DOT_END.has(label)?dotEnd:LOGIN.has(label)?login:null;
+      if(target&&visible(b))target.push(b);
+    }
+    let count=dotStart.length+dotEnd.length+login.length>0?1:0;
+    if(!count)try{count=document.body&&document.body.textContent.trim().length>0?1:0}catch(_){};
     return {kind:"snapshot",result,ready:document.readyState!=="loading",content:count===1,
       dotPage:dot,dotReady:dotStart.length===1&&dotEnd.length===0,dotOpen:dotEnd.length===1,
       dotTimer:callTimer(dotEnd),dotStartCount:Math.min(9,dotStart.length),dotEndCount:Math.min(9,dotEnd.length),
-      login:buttons(LOGIN).length>0,
+      login:login.length>0,
       rtcAvailable:fresh && rtc.available,connected:fresh && rtc.connected,connecting:fresh && rtc.connecting,failed:fresh && rtc.failed,
       errors:fresh?rtc.errors:0,width:Math.max(0,Math.min(4096,innerWidth||0))};
   };
-  const send = result => { if(port)try{port.postMessage(snapshot(result));}catch(_){port=null;} };
+  const send=(result="",changesOnly=false)=>{
+    if(!port||stopped)return;
+    try{
+      const data=snapshot(result),s=JSON.stringify({...data,result:""});
+      if(!changesOnly||s!==signature){signature=s;port.postMessage(data);}
+    }catch(_){port=null;signature="";}
+  };
+  function schedule(){
+    if(stopped||queued!==null)return;
+    queued=setTimeout(()=>{queued=null;if(!stopped){connect();send("",true);}},180);
+  }
+  function observe(){
+    if(observer)return;
+    observer=new MutationObserver(schedule);
+    observer.observe(document,{subtree:true,childList:true,attributes:true,characterData:true,
+      attributeFilter:["aria-label","aria-disabled","title","disabled","hidden","class","style"]});
+  }
   const connect = () => {
     if(stopped||port)return;
     try {
@@ -68,12 +90,12 @@
         if(choices.length!==1){send("CONTROL_MISSING");return;}
         choices[0].click(); send("CLICKED");
       });
-      port.onDisconnect.addListener(()=>{port=null;});
+      port.onDisconnect.addListener(()=>{port=null;signature="";});
       send("");
     }catch(_){port=null;}
   };
-  addEventListener("pagehide",()=>{stopped=true;if(port)try{port.disconnect();}catch(_){}port=null;});
-  addEventListener("pageshow",()=>{stopped=false;connect();});
-  setInterval(()=>{connect();send("");},1000);
-  connect();
+  addEventListener("pagehide",()=>{stopped=true;if(queued!==null){clearTimeout(queued);queued=null;}if(observer){observer.disconnect();observer=null;}if(port)try{port.disconnect();}catch(_){}port=null;signature="";});
+  addEventListener("pageshow",()=>{stopped=false;observe();connect();});
+  setInterval(()=>{if(!stopped){connect();send("");}},1000);
+  observe();connect();
 })();
