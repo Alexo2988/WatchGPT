@@ -1,0 +1,35 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
+const root=path.join(__dirname,"src/main/assets/labvoice");
+let handler,configure,disconnect,posted=[];
+const port={postMessage:m=>posted.push(m),onMessage:{addListener:f=>configure=f},onDisconnect:{addListener:f=>disconnect=f}};
+vm.runInNewContext(fs.readFileSync(path.join(root,"call-only.js"),"utf8"),{
+ URL,setInterval:()=>{},browser:{runtime:{connectNative:()=>port},webRequest:{onBeforeRequest:{addListener:(f,filter,opts)=>{handler=f;assert.deepEqual(Array.from(filter.types),["image","font"]);assert.equal(opts[0],"blocking");}}}}
+});
+const req={type:"image",url:"https://cdn.oaistatic.com/assets/avatar.png",documentUrl:"https://chatgpt.com/dots/test",frameId:0};
+const blocked=(patch={})=>handler({...req,...patch}).cancel===true;
+assert.equal(blocked(),false);
+configure({kind:"configure",revision:1,enabled:true,dotPath:"/dots/test"});
+assert.equal(posted.at(-1).enabled,true);
+assert.equal(blocked(),true);
+assert.equal(blocked({type:"font"}),true);
+assert.equal(blocked({url:"https://chatgpt.com/assets/test.png"}),true);
+for(const patch of [{type:"script"},{type:"stylesheet"},{type:"xmlhttprequest"},{type:"websocket"},{type:"media"},{frameId:1},{documentUrl:undefined},{documentUrl:"https://chatgpt.com/auth/login"},{documentUrl:"https://chatgpt.com/dots/other"},{documentUrl:"https://evil.example/dots/test"},{url:"https://chatgpt.com/backend-api/image"},{url:"https://chatgpt.com/auth/challenge"},{url:"https://evil.example/avatar.png"}])assert.equal(blocked(patch),false,JSON.stringify(patch));
+configure({kind:"configure",revision:2,enabled:false,dotPath:""});
+assert.equal(blocked(),false);
+configure({kind:"configure",revision:3,enabled:true,dotPath:"/dots/test"});disconnect();assert.equal(blocked(),false);
+console.log("Call-only filter: default-off, exact path, resource type, host, auth, subframe, full-mode, disconnect tests passed.");
+let click=0,action,postedControl=[],observer,scheduled=[],rectReads=0,scans=0,items=[];
+const self={},location={origin:"https://chatgpt.com",pathname:"/dots/test"};
+const button=label=>({disabled:false,textContent:label,getAttribute:n=>n==="aria-label"?label:null,getBoundingClientRect(){rectReads++;return {width:10,height:10}},click(){click++},parentElement:null});
+const doc={body:{textContent:"fixture"},readyState:"loading",querySelectorAll(){scans++;return items}};
+const bridge={postMessage:m=>postedControl.push(m),onMessage:{addListener:f=>action=f},onDisconnect:{addListener:()=>{}}};
+vm.runInNewContext(fs.readFileSync(path.join(root,"controls.js"),"utf8"),{self,top:self,window:self,location,document:doc,innerWidth:200,getComputedStyle:()=>({display:"block",visibility:"visible"}),addEventListener:()=>{},setInterval:()=>{},setTimeout:(fn,ms)=>{scheduled.push({fn,ms});return scheduled.length},clearTimeout:()=>{},MutationObserver:class{constructor(f){observer=f}observe(){}disconnect(){}},browser:{runtime:{connectNative:()=>bridge}}});
+assert.equal(postedControl.at(-1).dotReady,false);
+items=Array.from({length:120},(_,i)=>button("unrelated "+i));items.push(button("Anrufen"));scans=0;rectReads=0;
+observer();observer();assert.equal(scheduled.length,1);scheduled.shift().fn();
+assert.equal(postedControl.at(-1).dotReady,true);assert.equal(postedControl.at(-1).ready,false);assert.equal(scans,1);assert.equal(rectReads,1);
+assert.equal(click,0);action({action:"dotStart",dotPath:"/dots/other"});assert.equal(click,0);
+action({action:"dotStart",dotPath:"/dots/test"});assert.equal(click,1);
+items.push(button("Anrufen"));action({action:"dotStart",dotPath:"/dots/test"});assert.equal(click,1);
+console.log("Control bridge: single scan, early readiness, mutation coalescing, explicit exact-route click, ambiguity guard passed.");

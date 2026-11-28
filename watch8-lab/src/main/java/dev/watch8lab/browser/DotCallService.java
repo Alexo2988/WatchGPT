@@ -12,8 +12,8 @@ import androidx.wear.ongoing.OngoingActivity;
 
 /** Visible, user-started foreground call. Never restarts a call on process death. */
 public final class DotCallService extends Service {
-    static final String START="dev.watch8lab.browser.call.START", END="dev.watch8lab.browser.call.END";
-    static final String SHOW="dev.watch8lab.browser.call.SHOW", TOKEN="callToken";
+    static final String START="dev.watch8lab.browser.callonly.call.START", END="dev.watch8lab.browser.callonly.call.END";
+    static final String SHOW="dev.watch8lab.browser.callonly.call.SHOW", TOKEN="callToken";
     static final String CHANNEL="dot_calls_v1";
     private static final int NOTICE=601;
     private DotCallController controller;

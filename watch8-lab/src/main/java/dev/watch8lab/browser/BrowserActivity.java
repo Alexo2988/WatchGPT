@@ -21,7 +21,7 @@ import org.mozilla.geckoview.GeckoView;
 
 /** Thin foreground UI. The controller and service, not the Activity, own the call. */
 public final class BrowserActivity extends Activity implements DotCallController.Ui {
-    static final String ACTION_CALL="dev.watch8lab.browser.action.WATCH_CALL";
+    static final String ACTION_CALL="dev.watch8lab.browser.callonly.action.WATCH_CALL";
     private static final int ASK_PERMISSIONS=71, PAPER=0xfffafaf9, INK=0xff202124;
     private DotCallController controller;
     private FrameLayout root;
@@ -42,6 +42,7 @@ public final class BrowserActivity extends Activity implements DotCallController
         previousCrash=recovery.previousCrash();
         recovery.stage("native-ui");
         controller=DotCallController.get(this);
+        controller.markEntry();
         firstLaunch=saved==null;
         widgetPending=ACTION_CALL.equals(getIntent().getAction());
         showOnly=DotCallService.SHOW.equals(getIntent().getAction());
@@ -144,9 +145,11 @@ public final class BrowserActivity extends Activity implements DotCallController
         }else if(widgetPending){
             widgetPending=false;firstLaunch=false;
             if(controller.busy())controller.showOrb();else requestStart(false);
-        }else if(firstLaunch&&!initialScheduled){
+        }else if(!firstLaunch){
+            if(!showOnly)controller.prepare();
+        }else if(!initialScheduled){
             initialScheduled=true;
-            root.postDelayed(()->{
+            root.post(()->{
                 initialScheduled=false;
                 if(!resumed||!firstLaunch||isFinishing()||isDestroyed())return;
                 firstLaunch=false;
@@ -158,7 +161,7 @@ public final class BrowserActivity extends Activity implements DotCallController
                 }
                 recovery.stage("auto-launch");
                 controller.launch(controller.autoCall());
-            },400);
+            });
         }
     }
     @Override protected void onPause(){resumed=false;controller.setResumed(this,false);super.onPause();}
@@ -226,7 +229,9 @@ public final class BrowserActivity extends Activity implements DotCallController
             m.getMenu().add(0,12,11,"Mobile Website").setEnabled(idle);
         }
         m.getMenu().add(0,14,12,"Startdiagnose");
-        m.getMenu().add(0,13,13,"Watch Gecko · 0.7.0").setEnabled(false);
+        m.getMenu().add(0,15,13,"Call-Only (Bilder / Fonts aus)").setCheckable(true).setChecked(controller.callOnly()).setEnabled(idle);
+        m.getMenu().add(0,16,14,"Kaltstart-Zeiten");
+        m.getMenu().add(0,13,15,"Gecko Call-Only · 0.7.1").setEnabled(false);
         m.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
                 case 1:controller.login(controller.autoCall());return true;
@@ -241,6 +246,8 @@ public final class BrowserActivity extends Activity implements DotCallController
                 case 11:controller.browserMode(true,true);return true;
                 case 12:controller.browserMode(false,true);return true;
                 case 14:new AlertDialog.Builder(this).setTitle("Startdiagnose").setMessage(recovery.summary(previousCrash)).setPositiveButton("OK",null).show();return true;
+                case 15:controller.toggleCallOnly();return true;
+                case 16:new AlertDialog.Builder(this).setTitle("Kaltstart-Zeiten").setMessage(controller.timingSummary()).setPositiveButton("OK",null).show();return true;
                 default:return false;
             }
         });m.show();

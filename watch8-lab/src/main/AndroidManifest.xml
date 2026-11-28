@@ -11,7 +11,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
-    <application android:label="Dots Gecko" android:theme="@android:style/Theme.Material.Light.NoActionBar"
+    <application android:label="Dots Call-Only" android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:allowBackup="false" android:fullBackupContent="false" android:usesCleartextTraffic="false"
         android:icon="@drawable/ic_lab">
         <meta-data android:name="com.google.android.wearable.standalone" android:value="true"/>

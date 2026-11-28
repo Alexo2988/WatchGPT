@@ -19,7 +19,7 @@ final class VoiceOrb extends View {
         super.onDraw(c);
         float cx=getWidth()/2f,cy=getHeight()/2f,u=Math.min(cx,cy);
         if(u<=0)return;
-        boolean active=phase.equals("CONNECTED"),waiting=phase.equals("CONNECTING"),error=phase.equals("ERROR");
+        boolean active=phase.equals("CONNECTED"),waiting=phase.equals("CONNECTING")||phase.equals("WARMING"),error=phase.equals("ERROR");
         float t=(SystemClock.uptimeMillis()%120000L)/1000f;
         float speed=active?.74f:waiting?.56f:.27f;
         float angle=t*speed;
@@ -52,6 +52,6 @@ final class VoiceOrb extends View {
             p.setStrokeCap(Paint.Cap.BUTT);
         }
         p.setStyle(Paint.Style.FILL);
-        if(isShown())postInvalidateDelayed(active||waiting?33:70);
+        if(isShown())postInvalidateDelayed(active?50:waiting?125:100);
     }
 }
