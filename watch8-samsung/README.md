@@ -17,3 +17,6 @@ Paket dev.watch8lab.samsung. Native, kleine, ABI-unabhängige Starter-App ohne G
 ## Bauen
 bash ./gradlew -p watch8-lab testDebugUnitTest assembleDebug -PwatchAbi=armeabi-v7a -PcompactApk=true
 bash ./gradlew -p watch8-samsung testDebugUnitTest assembleDebug
+
+## 0.1.1 private provisioning
+An optional assets/personal-dot.txt contains a canonical personal Dot URL. It overrides preferences and enables automatic browser handoff on each fresh launch. Generic public builds contain no personal link. Personalized APKs are provisioned and signed locally, never committed to GitHub. Samsung Internet remains responsible for login and voice; after initial login redirects, reopen the launcher. New local signing key means an existing differently signed test app must be uninstalled before installation.

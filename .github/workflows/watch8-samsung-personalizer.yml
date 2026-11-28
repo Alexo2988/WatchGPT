@@ -1,0 +1,43 @@
+name: Watch Samsung local personalization template
+on:
+  push:
+    branches: [watch8-dots-lab]
+    paths:
+      - 'watch8-samsung/**'
+      - '.github/workflows/watch8-samsung-personalizer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  template:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - run: sdkmanager --install 'platforms;android-36'
+      - name: Build and unit-test generic unsigned template
+        run: bash ./gradlew -p watch8-samsung testDebugUnitTest assembleRelease --no-daemon
+      - name: Prepare local provisioning kit
+        run: |
+          mkdir -p dist
+          apk="$(find watch8-samsung/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$apk"
+          cp "$apk" dist/Watch8-Dots-Samsung-0.1.1-template.apk
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -path '*/lib/apksigner.jar' | sort -V | tail -1)"
+          test -n "$signer"
+          cp "$signer" dist/apksigner.jar
+          (cd dist && sha256sum *.apk *.jar > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Watch8-Dots-Samsung-0.1.1-personalization-kit
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error

@@ -8,8 +8,8 @@ android {
         applicationId 'dev.watch8lab.samsung'
         minSdk 30
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0-watch-samsung'
+        versionCode 2
+        versionName '0.1.1-watch-samsung'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

@@ -28,8 +28,10 @@ public final class SamsungDotActivity extends Activity {
     private LinearLayout content;
     private TextView status;
     private boolean autoPending,scheduled;
+    private String fixedDot="";
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);prefs=getSharedPreferences("dot",MODE_PRIVATE);
+        fixedDot=readFixedDot();
         getWindow().setDecorFitsSystemWindows(false);
         getWindow().setStatusBarColor(Color.TRANSPARENT);getWindow().setNavigationBarColor(Color.TRANSPARENT);
         content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setGravity(Gravity.CENTER);content.setBackgroundColor(PAPER);
@@ -51,20 +53,35 @@ public final class SamsungDotActivity extends Activity {
             @Override public void onViewAttachedToWindow(View v){WindowInsetsController c=v.getWindowInsetsController();if(c!=null){int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;c.setSystemBarsAppearance(mask,mask);}v.requestApplyInsets();}
             @Override public void onViewDetachedFromWindow(View v){}
         });content.requestApplyInsets();
-        autoPending=saved==null&&!savedDot().isEmpty()&&prefs.getBoolean("autoOpen",true);
+        autoPending=saved==null&&!savedDot().isEmpty()&&(!fixedDot.isEmpty()||prefs.getBoolean("autoOpen",true));
     }
-    @Override protected void onResume(){
-        super.onResume();
-        if(autoPending&&!scheduled){scheduled=true;content.postDelayed(()->{scheduled=false;if(isFinishing()||isDestroyed()||!hasWindowFocus()){autoPending=false;return;}autoPending=false;launchBrowser();},650);}
+    @Override protected void onResume(){super.onResume();scheduleAuto();}
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)scheduleAuto();}
+    private void scheduleAuto(){
+        if(content==null||!autoPending||scheduled||!hasWindowFocus())return;
+        scheduled=true;
+        content.postDelayed(()->{
+            scheduled=false;
+            if(isFinishing()||isDestroyed()||!hasWindowFocus()||!autoPending)return;
+            launchBrowser();
+        },350);
+    }
+    private String readFixedDot(){
+        // Optional per-user provisioning asset, added and signed locally, never in the public repository.
+        try(java.io.InputStream in=getAssets().open("personal-dot.txt")){
+            byte[] data=in.readNBytes(1024);
+            return DotLink.canonical(new String(data,java.nio.charset.StandardCharsets.UTF_8));
+        }catch(java.io.IOException|RuntimeException e){return "";}
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private Button button(String t,int bg,int color){
         Button b=new Button(this);b.setText(t);b.setTextSize(13);b.setAllCaps(false);b.setTextColor(color);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(4),0,dp(4),0);
         GradientDrawable shape=new GradientDrawable();shape.setColor(bg);shape.setCornerRadius(dp(30));b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22000000),shape,null));b.setStateListAnimator(null);return b;
     }
-    private String savedDot(){return DotLink.canonical(prefs.getString("dot",""));}
+    private String savedDot(){return fixedDot.isEmpty()?DotLink.canonical(prefs.getString("dot","")):fixedDot;}
     private void updateStatus(){status.setText(savedDot().isEmpty()?"Dot auswählen":"Samsung Internet");}
     private void launchBrowser(){
+        autoPending=false;
         String dot=savedDot();if(dot.isEmpty())dot=DotLink.HOME;
         Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse(dot)).setPackage(SAMSUNG).addCategory(Intent.CATEGORY_BROWSABLE);
         try{startActivity(intent);finish();}
@@ -72,13 +89,16 @@ public final class SamsungDotActivity extends Activity {
     }
     private void menu(View anchor){
         PopupMenu m=new PopupMenu(this,anchor);
-        m.getMenu().add(0,1,0,"Dot-Link einrichten");
-        m.getMenu().add(0,2,1,"Auto-Öffnen").setCheckable(true).setChecked(prefs.getBoolean("autoOpen",true));
+        if(fixedDot.isEmpty()){
+            m.getMenu().add(0,1,0,"Dot-Link einrichten");
+            m.getMenu().add(0,2,1,"Auto-Öffnen").setCheckable(true).setChecked(prefs.getBoolean("autoOpen",true));
+        }else m.getMenu().add(0,4,0,"Persönlichen Dot öffnen");
         m.getMenu().add(0,3,2,"Info");
         m.setOnMenuItemClickListener(item->{switch(item.getItemId()){
+            case 4:launchBrowser();return true;
             case 1:configureDot();return true;
             case 2:prefs.edit().putBoolean("autoOpen",!prefs.getBoolean("autoOpen",true)).apply();return true;
-            case 3:new AlertDialog.Builder(this).setTitle("Dots Samsung").setMessage("Öffnet den originalen Dot im Samsung Internet. Anmeldung, Mikrofon, Anrufen und Auflegen erfolgen im Browser. Keine versteckte Sprachaufnahme.").setPositiveButton("OK",null).show();return true;
+            case 3:new AlertDialog.Builder(this).setTitle("Dots Samsung").setMessage("Öffnet den persönlichen Dot direkt in Samsung Internet. Nach einer erstmaligen Anmeldung ggf. Dots Samsung erneut öffnen. Anrufen und Auflegen erfolgen im Browser.").setPositiveButton("OK",null).show();return true;
             default:return false;
         }});m.show();
     }
