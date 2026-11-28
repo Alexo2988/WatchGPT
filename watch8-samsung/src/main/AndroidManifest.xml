@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:name="android.hardware.type.watch" android:required="true"/>
+    <queries><package android:name="com.sec.android.app.sbrowser"/></queries>
+    <application android:label="Dots Samsung" android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:allowBackup="false" android:fullBackupContent="false" android:usesCleartextTraffic="false"
+        android:icon="@drawable/ic_dot">
+        <meta-data android:name="com.google.android.wearable.standalone" android:value="true"/>
+        <activity android:name=".SamsungDotActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,9 +1,10 @@
-name: Watch8 Dots Lab APK
+name: Watch8 Dots Gecko and Samsung APKs
 on:
   push:
     branches: [watch8-dots-lab]
     paths:
       - 'watch8-lab/**'
+      - 'watch8-samsung/**'
       - '.github/workflows/watch8-lab.yml'
   workflow_dispatch:
 permissions:
@@ -14,36 +15,75 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 3
       matrix:
-        abi: [armeabi-v7a, arm64-v8a]
+        include:
+          - module: watch8-lab
+            abi: armeabi-v7a
+            name: Watch8-Dots-Gecko-0.7.0-armeabi-v7a
+          - module: watch8-lab
+            abi: arm64-v8a
+            name: Watch8-Dots-Gecko-0.7.0-arm64-v8a
+          - module: watch8-samsung
+            abi: universal
+            name: Watch8-Dots-Samsung-0.1.0
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - name: Set up Android SDK command-line tools
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v4.0.4
         with:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
-      - name: Install Android SDK 37
-        run: |
-          sdkmanager --install 'platforms;android-36'
-      - name: Compile independent lab and unit tests
-        run: bash ./gradlew -p watch8-lab testDebugUnitTest assembleDebug -PwatchAbi=${{ matrix.abi }} --no-daemon
+      - name: Install Android SDK
+        run: sdkmanager --install 'platforms;android-36'
+      - name: Compile app and unit tests
+        run: bash ./gradlew -p ${{ matrix.module }} testDebugUnitTest assembleDebug -PwatchAbi=${{ matrix.abi }} -PcompactApk=true --no-daemon
       - name: Prepare debug APK
         run: |
           mkdir -p dist
-          apk="$(find watch8-lab/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          apk="$(find ${{ matrix.module }}/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$apk"
-          cp "$apk" "dist/Watch8-Dots-Lab-0.3.0-${{ matrix.abi }}.apk"
-          cp watch8-lab/THIRD_PARTY.md dist/
+          cp "$apk" "dist/${{ matrix.name }}.apk"
+          if [ "${{ matrix.module }}" = "watch8-lab" ]; then cp watch8-lab/THIRD_PARTY.md dist/; fi
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Watch8-Dots-Lab-0.3.0-${{ matrix.abi }}
+          name: ${{ matrix.name }}
           path: dist/
           retention-days: 7
           if-no-files-found: error
+  startup-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Build both emulator APKs
+        run: |
+          bash ./gradlew -p watch8-lab assembleDebug -PwatchAbi=x86_64 -PcompactApk=true --no-daemon
+          bash ./gradlew -p watch8-samsung assembleDebug --no-daemon
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify startup on Wear OS emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: android-wear
+          arch: x86_64
+          profile: wearos_small_round
+          disable-animations: true
+          script: bash watch8-lab/startup-smoke.sh

@@ -3,8 +3,6 @@
   "use strict";
   if (self !== top || location.origin !== "https://chatgpt.com") return;
   const norm = s => String(s || "").trim().toLowerCase().replace(/\s+/g," ");
-  const START = new Set(["start voice mode","use voice mode","use voice","start voice","start voice chat","voice mode","sprachmodus starten","sprachmodus verwenden","sprachmodus","voice-modus starten","sprachchat starten"]);
-  const END = new Set(["end voice","end voice mode","end voice chat","exit voice mode","end conversation","stop voice","sprachmodus beenden","sprachchat beenden","gespräch beenden","sprachmodus verlassen"]);
   const DOT_START = new Set(["call","start call","start a call","call dot","call your dot","start voice call","voice call","anrufen","anruf starten","sprachanruf starten","dot anrufen"]);
   const DOT_END = new Set(["end call","hang up","hangup","leave call","stop call","disconnect call","auflegen","anruf beenden","sprachanruf beenden"]);
   // Exact labels, not arbitrary icons or generic microphone/send controls.
@@ -50,7 +48,7 @@
     return {kind:"snapshot",result,ready:document.readyState!=="loading",content:count===1,
       dotPage:dot,dotReady:dotStart.length===1&&dotEnd.length===0,dotOpen:dotEnd.length===1,
       dotTimer:callTimer(dotEnd),dotStartCount:Math.min(9,dotStart.length),dotEndCount:Math.min(9,dotEnd.length),
-      voiceReady:!dot&&buttons(START).length===1,voiceOpen:!dot&&buttons(END).length===1,login:buttons(LOGIN).length>0,
+      login:buttons(LOGIN).length>0,
       rtcAvailable:fresh && rtc.available,connected:fresh && rtc.connected,connecting:fresh && rtc.connecting,failed:fresh && rtc.failed,
       errors:fresh?rtc.errors:0,width:Math.max(0,Math.min(4096,innerWidth||0))};
   };
@@ -60,12 +58,11 @@
     try {
       port=browser.runtime.connectNative("watch8LabVoice");
       port.onMessage.addListener(msg => {
-        if(!msg || !["inspect","start","end","dotStart","dotEnd"].includes(msg.action))return;
+        if(!msg || !["inspect","dotStart","dotEnd"].includes(msg.action))return;
         if(msg.action==="inspect"){send("");return;}
-        const dotAction=msg.action==="dotStart"||msg.action==="dotEnd";
-        if(dotAction!==isDot()){send("WRONG_PAGE");return;}
-        if(dotAction && msg.action==="dotStart" && buttons(DOT_END).length!==0){send("ALREADY_OPEN");return;}
-        const labels=msg.action==="dotStart"?DOT_START:msg.action==="dotEnd"?DOT_END:msg.action==="start"?START:END;
+        if(!isDot()||typeof msg.dotPath!=="string"||location.pathname.replace(/\/$/,"")!==msg.dotPath){send("WRONG_PAGE");return;}
+        if(msg.action==="dotStart" && buttons(DOT_END).length!==0){send("ALREADY_OPEN");return;}
+        const labels=msg.action==="dotStart"?DOT_START:DOT_END;
         const choices=buttons(labels);
         // Only a unique, enabled, labelled control on the current official page.
         if(choices.length!==1){send("CONTROL_MISSING");return;}

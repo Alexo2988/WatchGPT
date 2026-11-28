@@ -6,15 +6,21 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
-    <application android:label="Watch8 Lab" android:theme="@android:style/Theme.Material.NoActionBar"
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <application android:label="Dots Gecko" android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:allowBackup="false" android:fullBackupContent="false" android:usesCleartextTraffic="false"
         android:icon="@drawable/ic_lab">
         <meta-data android:name="com.google.android.wearable.standalone" android:value="true"/>
-        <activity android:name=".BrowserActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".BrowserActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:screenOrientation="portrait" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <service android:name=".DotCallService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="microphone|mediaPlayback"/>
     </application>
 </manifest>
