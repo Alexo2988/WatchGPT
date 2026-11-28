@@ -43,7 +43,10 @@ final class DotCallController {
     private String previousTrace="";
     private final CallOnlyTrace trace=new CallOnlyTrace();
     private long missingSince;
-    private final Runnable expireWarm=()->{if(!busy()&&!showWeb&&!setup){closeSession();state("IDLE",idleText());}};
+    private final Runnable expireWarm=this::expireWarmSession;
+    private void expireWarmSession(){
+        if(!busy()&&!showWeb&&!setup){closeSession();state("IDLE",idleText());}
+    }
     private GeckoSession session;
     private GeckoView view;
     private Ui ui;
